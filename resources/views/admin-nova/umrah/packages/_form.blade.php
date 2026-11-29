@@ -41,7 +41,7 @@
                             $locVal = old('loaction', $umrah->loaction ?? '');
                             $locSel = is_numeric($locVal) ? \App\Models\Location::find($locVal) : null;
                         @endphp
-                        <select name="loaction" id="umrahLocation" class="umf-input" required data-url="{{ route('admin.umrah.packages.locations') }}">
+                        <select name="loaction" id="umrahLocation" class="umf-input" required data-url="{{ request()->routeIs('agent.*') ? route('agent.umrah.locations') : route('admin.umrah.packages.locations') }}">
                             @if($locSel)<option value="{{ $locSel->id }}" selected>{{ $locSel->city }}, {{ $locSel->country }}</option>@endif
                         </select>
                         @if($locVal !== '' && !$locSel)<small class="text-danger">Old value "{{ $locVal }}" — please pick a location from the list.</small>@endif

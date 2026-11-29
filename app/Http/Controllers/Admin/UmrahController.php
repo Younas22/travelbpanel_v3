@@ -79,14 +79,7 @@ class UmrahController extends Controller
      */
     public static function durationNights(?string $text): ?int
     {
-        $t = strtolower((string) $text);
-        if (preg_match('/(\d+)\s*(?:nights?|nts?)\b/', $t, $m)) return (int) $m[1];
-        if (preg_match('/(\d+)\s*(?:days?|d)\b/', $t, $m)) return max((int) $m[1] - 1, 0);
-        preg_match_all('/\d+/', $t, $all);
-        $nums = array_values(array_filter(array_map('intval', $all[0]), fn ($n) => $n > 0));
-        if (count($nums) >= 2) return min($nums[0], $nums[1]);
-        if (count($nums) === 1) return max($nums[0] - 1, 0);
-        return null;
+        return \App\Support\PackageDuration::parse($text)['nights'] ?? null;
     }
 
     /** Check-out and Makkah + Madinah nights must match the duration. */

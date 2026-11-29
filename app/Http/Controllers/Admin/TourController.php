@@ -74,6 +74,87 @@ class TourController extends Controller
         ));
     }
 
+    private const MAX_IMAGES = 10;
+
+    /** Location dropdown (Select2): 10 per page, filtered by the typed keyword, more on scroll. */
+    public function locations(Request $request)
+    {
+        $q    = trim((string) $request->query('q', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $per  = 10;
+
+        $rows = \App\Models\Location::query()->select('id', 'city', 'country')
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('city', 'like', "%{$q}%")->orWhere('country', 'like', "%{$q}%")))
+            ->when($q !== '', fn ($w) => $w->orderByRaw('city LIKE ? DESC', ["{$q}%"]))
+            ->orderBy('city')
+            ->skip(($page - 1) * $per)->take($per + 1)->get();
+
+        return response()->json([
+            'results'    => $rows->take($per)->map(fn ($l) => ['id' => $l->id, 'text' => $l->city . ', ' . $l->country])->values(),
+            'pagination' => ['more' => $rows->count() > $per],
+        ]);
+    }
+
+    /** Description / Policy per language; the default language also fills the desc / policy columns. */
+    private function mergeDefaultTranslation(Request $request): void
+    {
+        $tr = $request->input('translations');
+        if (!is_array($tr)) return;
+
+        $default = \App\Models\Language::where('is_default', 1)->value('code') ?? 'en';
+        $clean   = [];
+        foreach ($tr as $locale => $fields) {
+            if (!is_array($fields) || !preg_match('/^[a-z]{2,5}(-[A-Za-z]{2,4})?$/', (string) $locale)) continue;
+            foreach (['desc', 'policy'] as $f) {
+                $v = trim((string) ($fields[$f] ?? ''));
+                if (trim(html_entity_decode(strip_tags($v)), " \t\n\r\0\x0B\u{A0}") !== '') $clean[$locale][$f] = \App\Models\Umrah::cleanHtml($v);
+            }
+        }
+
+        $request->merge([
+            'translations' => $clean,
+            'desc'         => $clean[$default]['desc'] ?? '',
+            'policy'       => $clean[$default]['policy'] ?? null,
+        ]);
+    }
+
+    /** Check-out, days and nights must match the duration. */
+    private function checkDuration(array $v): void
+    {
+        $p = \App\Support\PackageDuration::parse($v['duration'] ?? null);
+        if (!$p || $p['nights'] < 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['duration' => \App\Support\PackageDuration::FORMAT_HINT]);
+        }
+        $errors = [];
+        $stay = \Carbon\Carbon::parse($v['checkin_date'])->diffInDays(\Carbon\Carbon::parse($v['checkout_date']));
+        if ((int) $stay !== $p['nights']) {
+            $errors['checkout_date'] = "Your duration is {$p['nights']} nights — check-out must be {$p['nights']} nights after check-in.";
+        }
+        if ((int) $v['days'] !== $p['days'] || (int) $v['nights'] !== $p['nights']) {
+            $errors['days'] = "Days / Nights must match your duration ({$p['days']} days / {$p['nights']} nights).";
+        }
+        if ($errors) throw \Illuminate\Validation\ValidationException::withMessages($errors);
+    }
+
+    /** Store uploaded images (max MAX_IMAGES per package, saved ones included). */
+    private function saveImages(Request $request, Tour $tour): void
+    {
+        $files = $request->file('images', []);
+        $room  = self::MAX_IMAGES - $tour->images()->count();
+        if (count($files) > $room) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['images' => 'A package can have at most ' . self::MAX_IMAGES . " images ({$room} more allowed)."]);
+        }
+        $uploadPath = public_path('assets/images/tours');
+        if ($files && !file_exists($uploadPath)) {
+            mkdir($uploadPath, 0755, true);
+        }
+        foreach ($files as $image) {
+            $fileName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
+            $image->move($uploadPath, $fileName);
+            TourImage::create(['tour_id' => $tour->id, 'image' => 'tours/' . $fileName]);
+        }
+    }
+
     public function create()
     {
         $packageTypes = TourPackageType::where('status', '1')->get();
@@ -98,6 +179,7 @@ class TourController extends Controller
 
     public function store(Request $request)
     {
+        $this->mergeDefaultTranslation($request);
         $validated = $request->validate([
             'name'          => 'required|string|max:225',
             'packege_type'  => 'required|string|max:225',
@@ -105,28 +187,33 @@ class TourController extends Controller
             'price'         => 'required|string|max:225',
             'duration'      => 'required|string|max:225',
             'loaction'      => 'required|integer|exists:locations,id',
-            'leaving_from'  => 'nullable|integer',
-            'going_to'      => 'nullable|integer',
-            'checkin_date'  => 'nullable|date',
-            'checkout_date' => 'nullable|date',
-            'days'          => 'nullable|integer',
-            'nights'        => 'nullable|integer',
-            'class'         => 'nullable|string|max:255',
+            'leaving_from'  => 'nullable|integer|exists:flights_airports,id',
+            'going_to'      => 'nullable|integer|exists:flights_airports,id|different:leaving_from',
+            'checkin_date'  => 'required|date',
+            'checkout_date' => 'required|date|after:checkin_date',
+            'days'          => 'required|integer|min:1',
+            'nights'        => 'required|integer|min:0',
+            'class'         => 'required|string|max:255',
             'desc'          => 'required|string',
             'inclusions'    => 'nullable|array',
             'inclusions.*'  => 'integer|exists:tour_inclusions,id',
             'exclusions'    => 'nullable|array',
             'exclusions.*'  => 'integer|exists:tour_exclusions,id',
-            'policy'        => 'nullable|string',
+            'policy'        => 'required|string',
+            'translations'          => 'nullable|array',
+            'translations.*.desc'   => 'nullable|string',
+            'translations.*.policy' => 'nullable|string',
             'featured'      => 'required|in:0,1',
             'status'        => 'required|in:0,1',
-            'stars'         => 'nullable|string|max:225',
-            'rating'        => 'nullable|string|max:225',
-            'adults'        => 'nullable|string|max:225',
-            'childs'        => 'nullable|string|max:225',
-            'infants'       => 'nullable|string|max:225',
-            'images.*'      => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'stars'         => 'required|string|max:225',
+            'rating'        => 'required|string|max:225',
+            'adults'        => 'required|integer|min:0',
+            'childs'        => 'required|integer|min:0',
+            'infants'       => 'required|integer|min:0',
+            'images'        => 'nullable|array|max:' . self::MAX_IMAGES,
+            'images.*'      => 'image|mimes:jpeg,png,jpg,webp|max:5120', // JPG, PNG, WEBP up to 5 MB
         ]);
+        $this->checkDuration($validated);
 
         $validated['inclusions'] = $request->inclusions ?? [];
         $validated['exclusions'] = $request->exclusions ?? [];
@@ -143,20 +230,7 @@ class TourController extends Controller
 
         $package = Tour::create($validated);
 
-        if ($request->hasFile('images')) {
-            $uploadPath = public_path('assets/images/tours');
-            if (!file_exists($uploadPath)) {
-                mkdir($uploadPath, 0755, true);
-            }
-            foreach ($request->file('images') as $image) {
-                $fileName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
-                $image->move($uploadPath, $fileName);
-                TourImage::create([
-                    'tour_id' => $package->id,
-                    'image'   => 'tours/' . $fileName,
-                ]);
-            }
-        }
+        $this->saveImages($request, $package);
 
         if ($this->isAgent()) {
             return redirect()->route('agent.tours.index')
@@ -203,6 +277,7 @@ class TourController extends Controller
             abort(403);
         }
 
+        $this->mergeDefaultTranslation($request);
         $validated = $request->validate([
             'name'          => 'required|string|max:225',
             'packege_type'  => 'required|string|max:225',
@@ -210,28 +285,33 @@ class TourController extends Controller
             'price'         => 'required|string|max:225',
             'duration'      => 'required|string|max:225',
             'loaction'      => 'required|integer|exists:locations,id',
-            'leaving_from'  => 'nullable|integer',
-            'going_to'      => 'nullable|integer',
-            'checkin_date'  => 'nullable|date',
-            'checkout_date' => 'nullable|date',
-            'days'          => 'nullable|integer',
-            'nights'        => 'nullable|integer',
-            'class'         => 'nullable|string|max:255',
+            'leaving_from'  => 'nullable|integer|exists:flights_airports,id',
+            'going_to'      => 'nullable|integer|exists:flights_airports,id|different:leaving_from',
+            'checkin_date'  => 'required|date',
+            'checkout_date' => 'required|date|after:checkin_date',
+            'days'          => 'required|integer|min:1',
+            'nights'        => 'required|integer|min:0',
+            'class'         => 'required|string|max:255',
             'desc'          => 'required|string',
             'inclusions'    => 'nullable|array',
             'inclusions.*'  => 'integer|exists:tour_inclusions,id',
             'exclusions'    => 'nullable|array',
             'exclusions.*'  => 'integer|exists:tour_exclusions,id',
-            'policy'        => 'nullable|string',
+            'policy'        => 'required|string',
+            'translations'          => 'nullable|array',
+            'translations.*.desc'   => 'nullable|string',
+            'translations.*.policy' => 'nullable|string',
             'featured'      => 'required|in:0,1',
             'status'        => 'required|in:0,1',
-            'stars'         => 'nullable|string|max:225',
-            'rating'        => 'nullable|string|max:225',
-            'adults'        => 'nullable|string|max:225',
-            'childs'        => 'nullable|string|max:225',
-            'infants'       => 'nullable|string|max:225',
-            'images.*'      => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'stars'         => 'required|string|max:225',
+            'rating'        => 'required|string|max:225',
+            'adults'        => 'required|integer|min:0',
+            'childs'        => 'required|integer|min:0',
+            'infants'       => 'required|integer|min:0',
+            'images'        => 'nullable|array|max:' . self::MAX_IMAGES,
+            'images.*'      => 'image|mimes:jpeg,png,jpg,webp|max:5120', // JPG, PNG, WEBP up to 5 MB
         ]);
+        $this->checkDuration($validated);
 
         $validated['inclusions'] = $request->inclusions ?? [];
         $validated['exclusions'] = $request->exclusions ?? [];
@@ -243,20 +323,7 @@ class TourController extends Controller
 
         $tour->update($validated);
 
-        if ($request->hasFile('images')) {
-            $uploadPath = public_path('assets/images/tours');
-            if (!file_exists($uploadPath)) {
-                mkdir($uploadPath, 0755, true);
-            }
-            foreach ($request->file('images') as $image) {
-                $fileName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
-                $image->move($uploadPath, $fileName);
-                TourImage::create([
-                    'tour_id' => $tour->id,
-                    'image'   => 'tours/' . $fileName,
-                ]);
-            }
-        }
+        $this->saveImages($request, $tour);
 
         if ($this->isAgent()) {
             return redirect()->route('agent.tours.index')

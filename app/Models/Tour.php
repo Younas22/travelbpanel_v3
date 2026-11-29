@@ -39,6 +39,7 @@ class Tour extends Model
         'childs',
         'infants',
         'approval_status',
+        'translations',
     ];
 
     protected $casts = [
@@ -46,7 +47,26 @@ class Tour extends Model
         'checkout_date' => 'date',
         'inclusions' => 'array',
         'exclusions' => 'array',
+        'translations' => 'array',
     ];
+
+    /** Description ("desc") or "policy" in the visitor's language, else the default columns. Sanitised HTML. */
+    public function translated(string $field, ?string $locale = null): string
+    {
+        $locale ??= app()->getLocale();
+        $value  = $this->translations[$locale][$field] ?? null;
+        if (blank(strip_tags((string) $value))) {
+            $value = $this->{$field};
+        }
+        return Umrah::cleanHtml((string) $value);
+    }
+
+    /** Plain text with line breaks kept (older tours were saved as plain text). */
+    public function translatedHtml(string $field): string
+    {
+        $html = $this->translated($field);
+        return $html === strip_tags($html) ? nl2br(e($html)) : $html;
+    }
 
     public function images()
     {

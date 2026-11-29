@@ -11,7 +11,12 @@
         $tdHasCoords = !empty($tour->location_lat) && !empty($tour->location_lng);
         $tdStars = max(0, min(5, (int) $tour->stars));
         $tdRating = is_numeric($tour->rating) && (float) $tour->rating > 0 ? (float) $tour->rating : null;
-        $tdDescription = trim((string) ($tour->desc ?? $tour->description ?? ''));
+        // visitor's language, HTML from the admin editor (older tours: plain text with line breaks)
+        $tdIsModel = $tour instanceof \App\Models\Tour;
+        $tdDescription = $tdIsModel
+            ? (trim(strip_tags($tour->translated('desc'))) !== '' ? $tour->translatedHtml('desc') : '')
+            : nl2br(e(trim((string) ($tour->desc ?? $tour->description ?? ''))));
+        $tdPolicy = $tdIsModel ? $tour->translatedHtml('policy') : nl2br(e((string) $tour->policy));
         $tdType = $tour->packageType->packege_type ?? $tour->packege_type ?? '';
 
         $adults = (int) ($searchParams['adult'] ?? 2);
@@ -135,7 +140,7 @@
                 <div class="td-card">
                     <h2 class="td-section-title">{{ t('tourlist.overview') }}</h2>
                     <div class="td-clamp" data-td-clamp>
-                        <p class="td-text">{!! nl2br(e($tdDescription)) !!}</p>
+                        <div class="td-text">{!! $tdDescription !!}</div>
                     </div>
                     <button type="button" class="td-more-btn" data-td-toggle hidden>{{ t('tour.read_more') }} <i class="fas fa-chevron-down"></i></button>
                 </div>
@@ -175,7 +180,7 @@
                     <h2 class="td-section-title">{{ t('tourlist.cancellation_policy') }}</h2>
                     <div class="td-policy">
                         <i class="fas fa-file-contract"></i>
-                        <div class="td-text">{!! nl2br(e($tour->policy)) !!}</div>
+                        <div class="td-text">{!! $tdPolicy !!}</div>
                     </div>
                 </div>
             @endif

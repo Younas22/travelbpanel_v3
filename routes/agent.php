@@ -135,6 +135,7 @@ Route::prefix('agent')->name('agent.')->group(function () {
             ->prefix('tours')->name('tours.')->group(function () {
             Route::get('/',                        [TourController::class, 'index'])->name('index');
             Route::get('/create',                  [TourController::class, 'create'])->name('create');
+            Route::get('/locations',               [TourController::class, 'locations'])->name('locations');
             Route::post('/',                       [TourController::class, 'store'])->name('store');
             Route::get('/{tour}/edit',             [TourController::class, 'edit'])->name('edit');
             Route::put('/{tour}',                  [TourController::class, 'update'])->name('update');
@@ -172,6 +173,7 @@ Route::prefix('agent')->name('agent.')->group(function () {
             ->prefix('umrah')->name('umrah.')->group(function () {
             Route::get('/',                        [UmrahController::class, 'index'])->name('index');
             Route::get('/create',                  [UmrahController::class, 'create'])->name('create');
+            Route::get('/locations',               [UmrahController::class, 'locations'])->name('locations');
             Route::post('/',                       [UmrahController::class, 'store'])->name('store');
             Route::get('/{umrah}/edit',            [UmrahController::class, 'edit'])->name('edit');
             Route::put('/{umrah}',                 [UmrahController::class, 'update'])->name('update');

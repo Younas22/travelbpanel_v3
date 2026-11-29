@@ -164,7 +164,10 @@
                         $stars = max(0, min(5, (int) $tour->stars));
                         $tourType = $tour->packageType->packege_type ?? $tour->packege_type ?? '';
                         $location = trim(($tour->location_name ?? '') . (!empty($tour->location_country) && stripos((string) $tour->location_name, $tour->location_country) === false ? ', ' . $tour->location_country : ''), ', ');
-                        $desc = trim((string) ($tour->desc ?? $tour->description ?? ''));
+                        // visitor's language when the tour has translations (plain text for the card)
+                        $desc = $tour instanceof \App\Models\Tour
+                            ? trim(html_entity_decode(strip_tags($tour->translated('desc'))))
+                            : trim(strip_tags((string) ($tour->desc ?? $tour->description ?? '')));
                         $highlights = $tour->highlights ?? [];
                         $detailUrl = route('tours.details', [
                             'slug' => \Str::slug($tour->name),

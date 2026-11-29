@@ -383,6 +383,7 @@ Route::prefix('modules')->name('admin.modules.')->group(function () {
         Route::prefix('packages')->name('packages.')->group(function () {
             Route::get('/', [TourController::class, 'index'])->name('index');
             Route::get('/create', [TourController::class, 'create'])->name('create');
+            Route::get('/locations', [TourController::class, 'locations'])->name('locations');
             Route::post('/', [TourController::class, 'store'])->name('store');
             Route::get('/{tour}/edit', [TourController::class, 'edit'])->name('edit');
             Route::patch('/{tour}', [TourController::class, 'update'])->name('update');
