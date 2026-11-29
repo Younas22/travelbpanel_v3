@@ -33,7 +33,8 @@ class UmrahController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('loaction', 'like', "%{$search}%");
+                    ->orWhere('loaction', 'like', "%{$search}%")
+                    ->orWhereIn('loaction', \App\Models\Location::where('city', 'like', "%{$search}%")->orWhere('country', 'like', "%{$search}%")->limit(200)->pluck('id'));
             });
         }
 
@@ -70,6 +71,109 @@ class UmrahController extends Controller
         ));
     }
 
+    private const MAX_IMAGES = 10;
+
+    /**
+     * Nights in a duration text — same rules as the form:
+     * "7 Days / 6 Nights", "6 nights" → 6 · "7 days" → 6 · "6/7", "6-7" → 6 · "5" → 4 (5 days).
+     */
+    public static function durationNights(?string $text): ?int
+    {
+        $t = strtolower((string) $text);
+        if (preg_match('/(\d+)\s*(?:nights?|nts?)\b/', $t, $m)) return (int) $m[1];
+        if (preg_match('/(\d+)\s*(?:days?|d)\b/', $t, $m)) return max((int) $m[1] - 1, 0);
+        preg_match_all('/\d+/', $t, $all);
+        $nums = array_values(array_filter(array_map('intval', $all[0]), fn ($n) => $n > 0));
+        if (count($nums) >= 2) return min($nums[0], $nums[1]);
+        if (count($nums) === 1) return max($nums[0] - 1, 0);
+        return null;
+    }
+
+    /** Check-out and Makkah + Madinah nights must match the duration. */
+    private function checkDuration(array $v): void
+    {
+        $nights = self::durationNights($v['duration'] ?? null);
+        if ($nights === null || $nights < 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['duration' => 'Enter the duration as e.g. "7 Days / 6 Nights", "6 nights", "7 days", "6/7" or "6-7".']);
+        }
+        $errors = [];
+        $stay = \Carbon\Carbon::parse($v['checkin_date'])->diffInDays(\Carbon\Carbon::parse($v['checkout_date']));
+        if ((int) $stay !== $nights) {
+            $errors['checkout_date'] = "Your duration is {$nights} nights — check-out must be {$nights} nights after check-in.";
+        }
+        if ((int) $v['night_in_mekkah'] + (int) $v['night_in_madina'] !== $nights) {
+            $errors['night_in_madina'] = "Makkah + Madinah nights must add up to {$nights} (your duration).";
+        }
+        if ($errors) throw \Illuminate\Validation\ValidationException::withMessages($errors);
+    }
+
+    /**
+     * Description / Policy come per language (translations[locale][desc|policy]).
+     * The default language also fills the existing desc / policy columns, which the
+     * rest of the site and the "Description is required" rule use.
+     */
+    private function mergeDefaultTranslation(Request $request): void
+    {
+        $tr = $request->input('translations');
+        if (!is_array($tr)) return;
+
+        $default = \App\Models\Language::where('is_default', 1)->value('code') ?? 'en';
+        $clean   = [];
+        foreach ($tr as $locale => $fields) {
+            if (!is_array($fields) || !preg_match('/^[a-z]{2,5}(-[A-Za-z]{2,4})?$/', (string) $locale)) continue;
+            foreach (['desc', 'policy'] as $f) {
+                $v = trim((string) ($fields[$f] ?? ''));
+                if (trim(html_entity_decode(strip_tags($v)), " \t\n\r\0\x0B\u{A0}") !== '') $clean[$locale][$f] = \App\Models\Umrah::cleanHtml($v);
+            }
+        }
+
+        $request->merge([
+            'translations' => $clean,
+            'desc'         => $clean[$default]['desc'] ?? '',
+            'policy'       => $clean[$default]['policy'] ?? null,
+        ]);
+    }
+
+    /** Store uploaded images (max MAX_IMAGES per package, saved ones included). */
+    private function saveImages(Request $request, Umrah $umrah): void
+    {
+        $files = $request->file('images', []);
+        $room  = self::MAX_IMAGES - $umrah->images()->count();
+        if (count($files) > $room) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['images' => "A package can have at most " . self::MAX_IMAGES . " images ({$room} more allowed)."]);
+        }
+
+        $uploadPath = public_path('assets/images/umrah');
+        if ($files && !file_exists($uploadPath)) {
+            mkdir($uploadPath, 0755, true);
+        }
+        foreach ($files as $image) {
+            $fileName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
+            $image->move($uploadPath, $fileName);
+            UmrahImage::create(['umrah_id' => $umrah->id, 'image' => 'umrah/' . $fileName]);
+        }
+    }
+
+    /** Location dropdown (Select2): 10 per page, filtered by the typed keyword, more on scroll. */
+    public function locations(Request $request)
+    {
+        $q    = trim((string) $request->query('q', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $per  = 10;
+
+        $query = \App\Models\Location::query()->select('id', 'city', 'country')
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('city', 'like', "%{$q}%")->orWhere('country', 'like', "%{$q}%")))
+            ->when($q !== '', fn ($w) => $w->orderByRaw('city LIKE ? DESC', ["{$q}%"]))
+            ->orderBy('city');
+
+        $rows = $query->skip(($page - 1) * $per)->take($per + 1)->get();
+
+        return response()->json([
+            'results'    => $rows->take($per)->map(fn ($l) => ['id' => $l->id, 'text' => $l->city . ', ' . $l->country])->values(),
+            'pagination' => ['more' => $rows->count() > $per],
+        ]);
+    }
+
     public function create()
     {
         $packageTypes = UmrahPackageType::where('status', '1')->get();
@@ -94,35 +198,41 @@ class UmrahController extends Controller
 
     public function store(Request $request)
     {
+        $this->mergeDefaultTranslation($request);
         $validated = $request->validate([
             'name'             => 'required|string|max:225',
             'packege_type'     => 'required|string|max:225',
             'currceny'         => 'required|string|max:225',
             'price'            => 'required|string|max:225',
             'duration'         => 'required|string|max:225',
-            'loaction'         => 'required|string|max:225',
-            'leaving_from'     => 'nullable|integer',
-            'going_to'         => 'nullable|integer',
-            'checkin_date'     => 'nullable|date',
-            'checkout_date'    => 'nullable|date',
-            'night_in_mekkah'  => 'nullable|integer',
-            'night_in_madina'  => 'nullable|integer',
-            'class'            => 'nullable|string|max:255',
+            'loaction'         => 'required|integer|exists:locations,id', // locations.id, picked from the searchable dropdown
+            'leaving_from'     => 'required|integer|exists:flights_airports,id',
+            'going_to'         => 'required|integer|exists:flights_airports,id|different:leaving_from',
+            'checkin_date'     => 'required|date',
+            'checkout_date'    => 'required|date|after:checkin_date',
+            'night_in_mekkah'  => 'required|integer|min:0',
+            'night_in_madina'  => 'required|integer|min:0',
+            'class'            => 'required|string|max:255',
             'desc'             => 'required|string',
             'inclusions'       => 'nullable|array',
             'inclusions.*'     => 'integer|exists:umrah_inclusions,id',
             'exclusions'       => 'nullable|array',
             'exclusions.*'     => 'integer|exists:umrah_exclusions,id',
-            'policy'           => 'nullable|string',
+            'policy'           => 'required|string',
+            'translations'          => 'nullable|array',
+            'translations.*.desc'   => 'nullable|string',
+            'translations.*.policy' => 'nullable|string',
             'featured'         => 'required|in:0,1',
             'status'           => 'required|in:0,1',
-            'stars'            => 'nullable|string|max:225',
-            'rating'           => 'nullable|string|max:225',
-            'adults'           => 'nullable|string|max:225',
-            'childs'           => 'nullable|string|max:225',
-            'infants'          => 'nullable|string|max:225',
-            'images.*'         => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'stars'            => 'required|string|max:225',
+            'rating'           => 'required|string|max:225',
+            'adults'           => 'required|integer|min:0',
+            'childs'           => 'required|integer|min:0',
+            'infants'          => 'required|integer|min:0',
+            'images'           => 'nullable|array|max:' . self::MAX_IMAGES,
+            'images.*'         => 'image|mimes:jpeg,png,jpg,webp|max:5120', // JPG, PNG, WEBP up to 5 MB
         ]);
+        $this->checkDuration($validated);
 
         $validated['inclusions'] = $request->inclusions ?? [];
         $validated['exclusions'] = $request->exclusions ?? [];
@@ -139,20 +249,7 @@ class UmrahController extends Controller
 
         $package = Umrah::create($validated);
 
-        if ($request->hasFile('images')) {
-            $uploadPath = public_path('assets/images/umrah');
-            if (!file_exists($uploadPath)) {
-                mkdir($uploadPath, 0755, true);
-            }
-            foreach ($request->file('images') as $image) {
-                $fileName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
-                $image->move($uploadPath, $fileName);
-                UmrahImage::create([
-                    'umrah_id' => $package->id,
-                    'image'    => 'umrah/' . $fileName,
-                ]);
-            }
-        }
+        $this->saveImages($request, $package);
 
         if ($this->isAgent()) {
             return redirect()->route('agent.umrah.index')
@@ -195,6 +292,7 @@ class UmrahController extends Controller
 
     public function update(Request $request, Umrah $umrah)
     {
+        $this->mergeDefaultTranslation($request);
         if ($this->isAgent() && $umrah->agent_id !== auth()->id()) {
             abort(403);
         }
@@ -205,29 +303,34 @@ class UmrahController extends Controller
             'currceny'         => 'required|string|max:225',
             'price'            => 'required|string|max:225',
             'duration'         => 'required|string|max:225',
-            'loaction'         => 'required|string|max:225',
-            'leaving_from'     => 'nullable|integer',
-            'going_to'         => 'nullable|integer',
-            'checkin_date'     => 'nullable|date',
-            'checkout_date'    => 'nullable|date',
-            'night_in_mekkah'  => 'nullable|integer',
-            'night_in_madina'  => 'nullable|integer',
-            'class'            => 'nullable|string|max:255',
+            'loaction'         => 'required|integer|exists:locations,id', // locations.id, picked from the searchable dropdown
+            'leaving_from'     => 'required|integer|exists:flights_airports,id',
+            'going_to'         => 'required|integer|exists:flights_airports,id|different:leaving_from',
+            'checkin_date'     => 'required|date',
+            'checkout_date'    => 'required|date|after:checkin_date',
+            'night_in_mekkah'  => 'required|integer|min:0',
+            'night_in_madina'  => 'required|integer|min:0',
+            'class'            => 'required|string|max:255',
             'desc'             => 'required|string',
             'inclusions'       => 'nullable|array',
             'inclusions.*'     => 'integer|exists:umrah_inclusions,id',
             'exclusions'       => 'nullable|array',
             'exclusions.*'     => 'integer|exists:umrah_exclusions,id',
-            'policy'           => 'nullable|string',
+            'policy'           => 'required|string',
+            'translations'          => 'nullable|array',
+            'translations.*.desc'   => 'nullable|string',
+            'translations.*.policy' => 'nullable|string',
             'featured'         => 'required|in:0,1',
             'status'           => 'required|in:0,1',
-            'stars'            => 'nullable|string|max:225',
-            'rating'           => 'nullable|string|max:225',
-            'adults'           => 'nullable|string|max:225',
-            'childs'           => 'nullable|string|max:225',
-            'infants'          => 'nullable|string|max:225',
-            'images.*'         => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'stars'            => 'required|string|max:225',
+            'rating'           => 'required|string|max:225',
+            'adults'           => 'required|integer|min:0',
+            'childs'           => 'required|integer|min:0',
+            'infants'          => 'required|integer|min:0',
+            'images'           => 'nullable|array|max:' . self::MAX_IMAGES,
+            'images.*'         => 'image|mimes:jpeg,png,jpg,webp|max:5120', // JPG, PNG, WEBP up to 5 MB
         ]);
+        $this->checkDuration($validated);
 
         $validated['inclusions'] = $request->inclusions ?? [];
         $validated['exclusions'] = $request->exclusions ?? [];
@@ -239,20 +342,7 @@ class UmrahController extends Controller
 
         $umrah->update($validated);
 
-        if ($request->hasFile('images')) {
-            $uploadPath = public_path('assets/images/umrah');
-            if (!file_exists($uploadPath)) {
-                mkdir($uploadPath, 0755, true);
-            }
-            foreach ($request->file('images') as $image) {
-                $fileName = time() . '_' . uniqid() . '.' . $image->getClientOriginalExtension();
-                $image->move($uploadPath, $fileName);
-                UmrahImage::create([
-                    'umrah_id' => $umrah->id,
-                    'image'    => 'umrah/' . $fileName,
-                ]);
-            }
-        }
+        $this->saveImages($request, $umrah);
 
         if ($this->isAgent()) {
             return redirect()->route('agent.umrah.index')

@@ -177,7 +177,7 @@
                     <p class="text-base font-bold text-novatext truncate">{{ $package->name }}</p>
                     <p class="text-[11px] text-novamuted mt-1 flex items-center gap-1 truncate">
                         <svg class="w-3 h-3 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.5 7-11.5A7 7 0 0 0 5 9.5C5 14.5 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.25"/></svg>
-                        {{ $package->loaction }}
+                        {{ $package->location_name }}
                     </p>
 
                     <div class="flex items-center flex-wrap gap-1.5 mt-3">
@@ -317,7 +317,7 @@
                             </div>
                             <div class="min-w-0 lg:flex-[2]">
                                 <p class="text-sm font-semibold text-novatext truncate">{{ $package->name }}</p>
-                                <p class="text-[11px] text-novamuted truncate mt-0.5">{{ $package->loaction }}</p>
+                                <p class="text-[11px] text-novamuted truncate mt-0.5">{{ $package->location_name }}</p>
                             </div>
                         </div>
 

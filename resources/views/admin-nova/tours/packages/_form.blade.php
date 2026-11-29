@@ -221,7 +221,7 @@
                             <img src="{{ asset('public/assets/images/' . $image->image) }}" alt="" class="w-full h-20 object-cover rounded-xl">
                             <a href="{{ route($deleteImageRouteName ?? 'admin.tours.packages.delete-image', $image->id) }}"
                                class="absolute top-1 right-1 w-6 h-6 rounded-full bg-novadanger text-white flex items-center justify-center"
-                               onclick="event.preventDefault(); if(confirm('Delete this image?')) document.getElementById('delete-image-{{ $image->id }}').submit();">
+                               data-tour-image-delete>
                                 <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
                             </a>
                         </div>
@@ -249,14 +249,21 @@
     </div>
 </div>
 
-@if($tour && $tour->images->count() > 0)
-    @foreach($tour->images as $image)
-        <form id="delete-image-{{ $image->id }}" action="{{ route($deleteImageRouteName ?? 'admin.tours.packages.delete-image', $image->id) }}" method="POST" class="hidden">
-            @csrf
-            @method('DELETE')
-        </form>
-    @endforeach
-@endif
+{{-- No delete-image <form>s here: this partial sits inside the package form, and a nested form's
+     _method=DELETE would turn "Update" into "delete package". Images are deleted via AJAX below. --}}
+<script>
+document.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-tour-image-delete]');
+    if (!a) return;
+    e.preventDefault();
+    if (!confirm('Delete this image?')) return;
+    fetch(a.getAttribute('href'), {
+        method: 'DELETE',
+        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+    }).then(function (r) { if (!r.ok) throw r.status; a.closest('.relative').remove(); })
+      .catch(function () { alert('Could not delete the image. Please try again.'); });
+});
+</script>
 
 @push('scripts')
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>

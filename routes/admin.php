@@ -339,6 +339,7 @@ Route::prefix('modules')->name('admin.modules.')->group(function () {
         Route::prefix('packages')->name('packages.')->group(function () {
             Route::get('/', [UmrahController::class, 'index'])->name('index');
             Route::get('/create', [UmrahController::class, 'create'])->name('create');
+            Route::get('/locations', [UmrahController::class, 'locations'])->name('locations');
             Route::post('/', [UmrahController::class, 'store'])->name('store');
             Route::get('/{umrah}/edit', [UmrahController::class, 'edit'])->name('edit');
             Route::patch('/{umrah}', [UmrahController::class, 'update'])->name('update');

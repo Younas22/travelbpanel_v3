@@ -212,8 +212,9 @@
                                 @if($package->night_in_madina)<span><i class="fas fa-mosque"></i> {{ $package->night_in_madina }} {{ t('umrahlist.nights_madina') }}</span>@endif
                                 @if($package->class)<span><i class="fas fa-plane"></i> {{ ucfirst($package->class) }}</span>@endif
                             </div>
-                            @if(trim((string) $package->desc) !== '')
-                                <p class="tl-desc">{{ \Str::limit(strip_tags($package->desc), 130) }}</p>
+                            @php $tlDesc = trim(html_entity_decode(strip_tags($package->translated('desc')))); @endphp
+                            @if($tlDesc !== '')
+                                <p class="tl-desc">{{ \Str::limit($tlDesc, 130) }}</p>
                             @endif
                             @if(count($inclusions))
                                 <div class="tl-pills">

@@ -7025,3 +7025,156 @@ body:has(.wt-preview-wrap) { overflow-x: clip; }
 .tbp-webbeds-empty span { font-size: 0.8125rem; color: var(--bs-secondary-color); }
 .tbp-webbeds-secure-note { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--body-bg); font-size: 0.75rem; color: var(--bs-secondary-color); }
 .tbp-webbeds-secure-note i { color: var(--wb-primary); }
+
+/* Umrah location dropdown: always scrollable */
+.select2-container--open .select2-results > .select2-results__options { max-height: 260px; overflow-y: auto; }
+
+/* ==== Umrah package images uploader ==== */
+#umfPage .umf-images { --umf-blue: var(--primary-color, #2563eb); --umf-tint: color-mix(in srgb, var(--umf-blue) 8%, var(--card-bg, #fff)); --umf-line: color-mix(in srgb, var(--umf-blue) 30%, var(--border-color, #e5e7eb)); }
+#umfPage .umf-images-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+#umfPage .umf-images-title { display: inline-flex; align-items: center; gap: 8px; font-size: 0.875rem; font-weight: 600; color: var(--text-color); }
+#umfPage .umf-images-title i { color: var(--umf-blue); }
+#umfPage .umf-images-count { font-size: 0.75rem; font-weight: 600; color: var(--text-color); }
+#umfPage .umf-file-hidden { display: none; }
+#umfPage .umf-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 14px; text-align: center; border: 2px dashed var(--umf-line); border-radius: 12px; background: var(--card-bg); cursor: pointer; outline: none; }
+#umfPage .umf-drop:hover, #umfPage .umf-drop:focus-visible, #umfPage .umf-drop.is-drag { border-color: var(--umf-blue); background: var(--umf-tint); }
+#umfPage .umf-drop.is-full { opacity: .55; }
+#umfPage .umf-drop-icon { font-size: 2rem; line-height: 1; color: var(--umf-blue); margin-bottom: 4px; }
+#umfPage .umf-drop strong { font-size: 0.875rem; color: var(--text-color); }
+#umfPage .umf-drop span { font-size: 0.8125rem; color: var(--text-color); }
+#umfPage .umf-drop small { font-size: 0.6875rem; color: var(--bs-secondary-color, #6b7280); }
+#umfPage .umf-drop-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 7px 16px; border-radius: 8px; border: 1px solid var(--umf-blue); background: var(--card-bg); color: var(--umf-blue); font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+#umfPage .umf-drop-btn:hover { background: var(--umf-blue); color: #fff; }
+#umfPage .umf-img-errors { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.75rem; display: flex; flex-direction: column; gap: 2px; }
+#umfPage .umf-img-errors[hidden] { display: none; }
+#umfPage .umf-img-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+#umfPage .umf-img-grid:empty { display: none; }
+@media (max-width: 1279px) { #umfPage .umf-img-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#umfPage .umf-img-card { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; border: 2px solid var(--border-color); background: var(--body-bg); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+#umfPage .umf-img-card:hover { border-color: var(--umf-line); box-shadow: 0 4px 12px rgba(15, 23, 42, .12); }
+#umfPage .umf-img-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#umfPage .umf-img-card.is-cover { border-color: var(--umf-blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--umf-blue) 25%, transparent); }
+#umfPage .umf-img-remove { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; border: 0; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .95); color: #111827; font-size: 0.6875rem; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); cursor: pointer; }
+#umfPage .umf-img-remove:hover { background: #dc2626; color: #fff; }
+#umfPage .umf-img-badge { display: none; position: absolute; left: 6px; bottom: 6px; padding: 2px 10px; border-radius: 999px; background: var(--umf-blue); color: #fff; font-size: 0.6875rem; font-weight: 600; }
+#umfPage .umf-img-card.is-cover .umf-img-badge { display: inline-block; }
+#umfPage .umf-img-tag { position: absolute; top: 6px; left: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(17, 24, 39, .6); color: #fff; font-size: 0.625rem; }
+#umfPage .umf-img-hint { margin: 8px 0 0; font-size: 0.6875rem; color: var(--bs-secondary-color, #6b7280); }
+
+/* Umrah form: Inclusions | Exclusions side by side */
+#umfPage .umf-incl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 640px) { #umfPage .umf-incl-grid { grid-template-columns: 1fr; } }
+
+/* ==== Umrah form: Description & Policy per language ==== */
+#umfPage .umf-tr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+#umfPage .umf-tr-hint { font-size: 0.6875rem; color: var(--bs-secondary-color, #6b7280); display: inline-flex; gap: 5px; align-items: center; }
+#umfPage .umf-lang-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border-color); margin-bottom: 14px; scrollbar-width: thin; }
+#umfPage .umf-lang-tab { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-color); font-size: 0.8125rem; white-space: nowrap; cursor: pointer; }
+#umfPage .umf-lang-tab .fi { width: 18px; line-height: 13px; border-radius: 2px; }
+#umfPage .umf-lang-tab:hover { color: var(--primary-color); }
+#umfPage .umf-lang-tab.is-active { color: var(--primary-color); border-bottom-color: var(--primary-color); font-weight: 600; }
+#umfPage .umf-lang-dot { width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
+#umfPage .umf-lang-dot[hidden], #umfPage .umf-lang-pane[hidden] { display: none; }
+#umfPage .umf-tr-field { margin-bottom: 14px; }
+#umfPage .umf-tr-field textarea { width: 100%; min-height: 110px; border: 1px solid var(--border-color); border-radius: 10px; padding: 10px; }
+#umfPage .umf-translations .ck-editor__editable { min-height: 140px; }
+#umfPage .umf-translations .ck.ck-toolbar { border-color: var(--border-color); border-radius: 10px 10px 0 0; }
+#umfPage .umf-translations .ck.ck-editor__main > .ck-editor__editable { border-color: var(--border-color); border-radius: 0 0 10px 10px; }
+#umfPage .umf-translations .ck.ck-editor__main > .ck-editor__editable.ck-focused { border-color: var(--primary-color); }
+
+/* ==== Umrah form: consistent dropdown arrows (native selects + Select2) ==== */
+#umfPage select.umf-input {
+    -webkit-appearance: none; -moz-appearance: none; appearance: none;
+    min-height: 42px; padding-right: 40px; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 14px center; background-size: 16px;
+}
+#umfPage select.umf-input:focus { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+#umfPage select.umf-input::-ms-expand { display: none; }
+
+#umfPage .select2-container .select2-selection--single { position: relative; display: flex; align-items: center; min-height: 42px; padding: 0 40px 0 14px; background: var(--card-bg); }
+#umfPage .select2-container .select2-selection--single .select2-selection__rendered { flex: 1 1 auto; min-width: 0; line-height: 1.4; padding: 0 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#umfPage .select2-container .select2-selection--single .select2-selection__placeholder { color: var(--bs-secondary-color, #9ca3af); }
+#umfPage .select2-container .select2-selection--single .select2-selection__arrow { position: absolute; top: 0; right: 12px; bottom: 0; width: 18px; height: auto; display: flex; align-items: center; justify-content: center; }
+#umfPage .select2-container .select2-selection--single .select2-selection__arrow b { display: none; }
+#umfPage .select2-container .select2-selection--single .select2-selection__arrow::after {
+    content: ""; width: 16px; height: 16px; transition: transform .15s;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+#umfPage .select2-container--open .select2-selection--single .select2-selection__arrow::after { transform: rotate(180deg); }
+#umfPage .select2-container--open .select2-selection--single, #umfPage .select2-container--focus .select2-selection--single { border-color: var(--primary-color); }
+#umfPage .select2-container .select2-selection--single .select2-selection__clear { position: absolute; right: 34px; top: 50%; transform: translateY(-50%); margin: 0; width: 18px; height: 18px; line-height: 16px; text-align: center; border-radius: 50%; color: #6b7280; font-size: 15px; font-weight: 400; }
+#umfPage .select2-container .select2-selection--single .select2-selection__clear:hover { background: #fee2e2; color: #dc2626; }
+.select2-container--open .select2-search--dropdown .select2-search__field { border-radius: 8px; border-color: var(--border-color, #e5e7eb); padding: 6px 10px; outline: none; }
+.select2-container--open .select2-search--dropdown .select2-search__field:focus { border-color: var(--primary-color, #2563eb); }
+
+/* ==== Umrah form: square-edged, compact inputs (overrides the rounded pill look) ==== */
+#umfPage .umf-input, #umfPage select.umf-input, #umfPage textarea.umf-input,
+#umfPage .select2-container .select2-selection--single,
+#umfPage .umf-checklist, #umfPage .umf-tr-field textarea { border-radius: 6px !important; }
+#umfPage .umf-input, #umfPage select.umf-input { min-height: 36px; padding: 6px 12px; font-size: 13px; line-height: 1.4; }
+#umfPage select.umf-input { padding-right: 34px; background-position: right 10px center; background-size: 14px; }
+#umfPage textarea.umf-input { padding: 8px 12px; }
+#umfPage .select2-container .select2-selection--single { min-height: 36px; padding: 0 34px 0 12px; }
+#umfPage .select2-container .select2-selection--single .select2-selection__arrow { right: 10px; }
+#umfPage .select2-container .select2-selection--single .select2-selection__clear { right: 30px; }
+#umfPage .umf-label { margin-bottom: 4px; }
+
+/* CKEditor: plain rectangle, white, full text visible */
+#umfPage .umf-translations .ck.ck-toolbar { border-radius: 6px 6px 0 0 !important; padding: 2px 4px; background: var(--body-bg); border-color: var(--border-color) !important; }
+#umfPage .umf-translations .ck.ck-editor__main > .ck-editor__editable,
+#umfPage .umf-translations .ck.ck-editor__main > .ck-editor__editable.ck-rounded-corners,
+#umfPage .umf-translations .ck-rounded-corners .ck.ck-editor__main > .ck-editor__editable {
+    border-radius: 0 0 6px 6px !important; background: var(--card-bg) !important; border: 1px solid var(--border-color) !important;
+    min-height: 110px; padding: 0 12px !important; box-shadow: none !important; font-size: 13px;
+}
+#umfPage .umf-translations .ck.ck-editor__main > .ck-editor__editable.ck-focused { border-color: var(--primary-color) !important; }
+#umfPage .umf-translations .ck.ck-editor__editable > .ck-placeholder::before { color: var(--bs-secondary-color, #9ca3af); }
+#umfPage .umf-translations .ck.ck-toolbar .ck-button { padding: 3px; }
+#umfPage .umf-tr-field { margin-bottom: 12px; }
+
+/* Umrah form: editor standard height with its own scroll */
+#umfPage .umf-translations .ck.ck-editor__main > .ck-editor__editable { min-height: 220px !important; max-height: 360px !important; overflow-y: auto !important; padding: 4px 14px !important; }
+
+/* Umrah form: required-field messages */
+#umfPage .umf-invalid, #umfPage .select2.umf-invalid .select2-selection, #umfPage .ck-editor.umf-invalid .ck-editor__editable, #umfPage .ck-editor.umf-invalid .ck-toolbar { border-color: #dc2626 !important; }
+#umfPage .umf-field-error { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 11px; color: #dc2626; }
+
+/* Umrah form: Status / Featured switches */
+#umfPage .umf-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+#umfPage .umf-switch-row .umf-label { margin: 0; }
+#umfPage .umf-switch { position: relative; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; margin: 0; }
+#umfPage .umf-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+#umfPage .umf-switch-track { position: relative; width: 40px; height: 22px; border-radius: 999px; background: #d1d5db; transition: background .15s; flex: 0 0 auto; }
+#umfPage .umf-switch-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+#umfPage .umf-switch input:checked + .umf-switch-track { background: var(--primary-color, #2563eb); }
+#umfPage .umf-switch input:checked + .umf-switch-track::after { transform: translateX(18px); }
+#umfPage .umf-switch input:focus-visible + .umf-switch-track { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color, #2563eb) 30%, transparent); }
+#umfPage .umf-switch-text { min-width: 56px; font-size: 12px; font-weight: 600; color: #6b7280; }
+#umfPage .umf-switch-text::before { content: attr(data-off); }
+#umfPage .umf-switch input:checked ~ .umf-switch-text { color: var(--primary-color, #2563eb); }
+#umfPage .umf-switch input:checked ~ .umf-switch-text::before { content: attr(data-on); }
+
+/* Umrah form: Inclusions / Exclusions select all */
+#umfPage .umf-check-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+#umfPage .umf-check-head .umf-label { margin: 0; }
+#umfPage .umf-select-all { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--primary-color, #2563eb); border-radius: 6px; background: var(--card-bg); color: var(--primary-color, #2563eb); font-size: 11px; font-weight: 600; cursor: pointer; }
+#umfPage .umf-select-all:hover, #umfPage .umf-select-all.is-all { background: var(--primary-color, #2563eb); color: #fff; }
+#umfPage .umf-select-all:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Umrah form: duration hints */
+#umfPage .umf-duration-note { margin-top: 4px; font-size: 11px; color: var(--primary-color, #2563eb); }
+#umfPage .umf-duration-note:empty { display: none; }
+#umfPage .umf-duration-note.is-warn { color: #d97706; }
+
+/* Umrah form: fixed-height editors with their own scrollbar */
+#umfPage .umf-translations .ck.ck-editor__main > .ck-editor__editable,
+#umfPage .umf-translations .ck-rounded-corners .ck.ck-editor__main > .ck-editor__editable,
+#umfPage .umf-translations .ck.ck-editor__main > .ck-editor__editable.ck-focused {
+    height: 260px !important; min-height: 260px !important; max-height: 260px !important;
+    overflow-y: auto !important; overscroll-behavior: contain;
+}
+#umfPage .umf-translations .ck-editor__editable::-webkit-scrollbar { width: 8px; }
+#umfPage .umf-translations .ck-editor__editable::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+#umfPage .umf-translations .ck-editor__editable::-webkit-scrollbar-track { background: transparent; }
+#umfPage .umf-img-card { cursor: default; }

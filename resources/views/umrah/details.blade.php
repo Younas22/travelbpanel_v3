@@ -8,7 +8,7 @@
     $udStars = max(0, min(5, (int) $package->stars));
     $udRating = is_numeric($package->rating) && (float) $package->rating > 0 ? (float) $package->rating : null;
     $udType = $package->packageType->packege_type ?? $package->packege_type ?? '';
-    $udDesc = trim((string) $package->desc);
+    $udDesc = trim(strip_tags($package->translated('desc'))) !== '' ? $package->translatedHtml('desc') : ''; // visitor's language, HTML from the editor
     $udFrom = $packageFrom ?? $originAirport;
     $udTo = $packageTo ?? $destinationAirport;
 
@@ -152,7 +152,7 @@
                 <div class="td-card">
                     <h2 class="td-section-title">{{ t('umrahlist.overview') }}</h2>
                     <div class="td-clamp" data-td-clamp>
-                        <p class="td-text">{!! nl2br(e(strip_tags($udDesc))) !!}</p>
+                        <div class="td-text">{!! $udDesc !!}</div>
                     </div>
                     <button type="button" class="td-more-btn" data-td-toggle hidden>{{ t('tour.read_more') }} <i class="fas fa-chevron-down"></i></button>
                 </div>
@@ -216,7 +216,7 @@
                     <h2 class="td-section-title">{{ t('umrahlist.cancellation_policy') }}</h2>
                     <div class="td-policy">
                         <i class="fas fa-file-contract"></i>
-                        <div class="td-text">{!! nl2br(e(strip_tags($package->policy))) !!}</div>
+                        <div class="td-text">{!! $package->translatedHtml('policy') !!}</div>
                     </div>
                 </div>
             @endif
