@@ -89,7 +89,7 @@
                     </div>
                     <div>
                         <label class="umf-label">Duration <span class="umf-required">*</span></label>
-                        <input type="text" name="duration" class="umf-input" placeholder="e.g., 7 Days / 6 Nights, 6/7 or 6 nights" value="{{ old('duration', $tour->duration ?? '') }}" required>
+                        <input type="text" name="duration" class="umf-input" placeholder="e.g., 1 Day, 7 Days / 6 Nights" value="{{ old('duration', $tour->duration ?? '') }}" required>
                     </div>
                 </div>
             </div>
@@ -108,16 +108,16 @@
                     <input type="date" name="checkout_date" class="umf-input" required value="{{ old('checkout_date', optional($tour->checkout_date ?? null)->format('Y-m-d')) }}">
                 </div>
                 <div>
-                    <label class="umf-label">Days <span class="umf-required">*</span></label>
-                    <input type="number" name="days" class="umf-input" min="1" required readonly value="{{ old('days', $tour->days ?? '') }}">
+                    <label class="umf-label">Days</label>
+                    <input type="number" name="days" class="umf-input" min="0" value="{{ old('days', $tour->days ?? '') }}">
                 </div>
                 <div>
-                    <label class="umf-label">Nights <span class="umf-required">*</span></label>
-                    <input type="number" name="nights" class="umf-input" min="0" required readonly value="{{ old('nights', $tour->nights ?? '') }}">
+                    <label class="umf-label">Nights</label>
+                    <input type="number" name="nights" class="umf-input" min="0" value="{{ old('nights', $tour->nights ?? '') }}">
                 </div>
                 <div>
-                    <label class="umf-label">Class <span class="umf-required">*</span></label>
-                    <select name="class" class="umf-input" required>
+                    <label class="umf-label">Class</label>
+                    <select name="class" class="umf-input">
                         <option value="">Select Class</option>
                         @foreach(['economy' => 'Economy', 'business' => 'Business', 'first' => 'First Class'] as $val => $label)
                             <option value="{{ $val }}" {{ old('class', $tour->class ?? '') == $val ? 'selected' : '' }}>{{ $label }}</option>
@@ -125,8 +125,8 @@
                     </select>
                 </div>
                 <div>
-                    <label class="umf-label">Hotel Stars <span class="umf-required">*</span></label>
-                    <select name="stars" class="umf-input" required>
+                    <label class="umf-label">Hotel Stars</label>
+                    <select name="stars" class="umf-input">
                         <option value="">Select Stars</option>
                         @foreach(['3','4','5'] as $s)
                             <option value="{{ $s }}" {{ old('stars', $tour->stars ?? '') == $s ? 'selected' : '' }}>{{ $s }} Star</option>
@@ -354,64 +354,15 @@ $(document).ready(function() {
         refresh();
     });
 
-    // ===== Duration → check-out date, Days and Nights =====
-    // "7 Days / 6 Nights", "6 nights" → 6 · "7 days" → 6 · "6/7", "6-7" → 6 (smaller = nights) · "5" → 5 days = 4 nights
-    function umfParseDuration(text) {
-        const t = String(text || '').toLowerCase();
-        const nightM = t.match(/(\d+)\s*(?:nights?|nts?)\b/), dayM = t.match(/(\d+)\s*(?:days?|d)\b/);
-        if (nightM) return { nights: +nightM[1], days: dayM ? +dayM[1] : +nightM[1] + 1 };
-        const nums = (t.match(/\d+/g) || []).map(Number).filter(n => n > 0);
-        if (dayM && !nightM) return { nights: Math.max(+dayM[1] - 1, 0), days: +dayM[1] };
-        if (nums.length >= 2) { const a = Math.min(nums[0], nums[1]), b = Math.max(nums[0], nums[1]); return { nights: a, days: a === b ? a + 1 : b }; }
-        if (nums.length === 1) return { nights: Math.max(nums[0] - 1, 0), days: nums[0] };
-        return null;
-    }
+    // Duration is free text for tours (any value the client wants). Check-out just can't be before check-in.
     (function () {
-        const dur = document.querySelector('[name="duration"]'), ci = document.querySelector('[name="checkin_date"]'), co = document.querySelector('[name="checkout_date"]');
-        const daysEl = document.querySelector('[name="days"]'), nightsEl = document.querySelector('[name="nights"]');
-        if (!dur || !ci || !co) return;
-
-        const note = (el, id) => {
-            let n = document.getElementById(id);
-            if (!n) { n = document.createElement('div'); n.id = id; n.className = 'umf-duration-note'; el.closest('div').appendChild(n); }
-            return n;
+        const ci = document.querySelector('[name="checkin_date"]'), co = document.querySelector('[name="checkout_date"]');
+        if (!ci || !co) return;
+        const sync = () => {
+            if (ci.value) { co.min = ci.value; if (co.value && co.value < ci.value) co.value = ci.value; }
+            else co.removeAttribute('min');
         };
-        const durNote = note(dur, 'umfDurNote'), coNote = note(co, 'umfCoNote'), nightsNote = nightsEl ? note(nightsEl, 'umfNightsNote') : null;
-        const fmt = d => d.toISOString().slice(0, 10);
-        const addDays = (v, n) => { const d = new Date(v + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return fmt(d); };
-        const nice = v => new Date(v + 'T00:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-
-        function apply(changed) {
-            const p = umfParseDuration(dur.value);
-            durNote.textContent = p ? `Your duration is ${p.days} day${p.days === 1 ? '' : 's'} / ${p.nights} night${p.nights === 1 ? '' : 's'}.` : (dur.value.trim() ? 'Enter the duration as e.g. "7 Days / 6 Nights", "6 nights", "7 days", "6/7" or "6-7".' : '');
-            durNote.classList.toggle('is-warn', !p && !!dur.value.trim());
-
-            // Check-out = check-in + nights; nothing after it can be picked
-            if (p && p.nights > 0 && ci.value) {
-                const out = addDays(ci.value, p.nights);
-                co.min = addDays(ci.value, 1); co.max = out;
-                if (changed !== 'co' || !co.value || co.value > out || co.value < co.min) co.value = out;
-                coNote.textContent = `Your duration is ${p.nights} night${p.nights === 1 ? '' : 's'} — check-out is ${nice(out)}. Later dates are disabled.`;
-            } else {
-                co.removeAttribute('max');
-                if (ci.value) co.min = addDays(ci.value, 1); else co.removeAttribute('min');
-                coNote.textContent = ci.value ? '' : (p ? `Pick check-in — check-out is set ${p.nights} night${p.nights === 1 ? '' : 's'} later.` : '');
-            }
-            co.dispatchEvent(new Event('input', { bubbles: true })); // clears a "required" message
-
-            // Days / Nights always follow the duration (read-only)
-            if (daysEl && nightsEl) {
-                daysEl.value = p ? p.days : '';
-                nightsEl.value = p ? p.nights : '';
-                [daysEl, nightsEl].forEach(el => el.dispatchEvent(new Event('input', { bubbles: true })));
-                nightsNote.textContent = p ? 'Days and nights are set from your duration.' : 'Days and nights are filled in from the duration.';
-            }
-        }
-        dur.addEventListener('input', () => apply('dur'));
-        ci.addEventListener('change', () => apply('ci'));
-        co.addEventListener('change', () => apply('co'));
-        apply('init');
-
+        ci.addEventListener('change', sync); sync();
     })();
 
     // ===== Required fields: show messages before the form is sent =====

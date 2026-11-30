@@ -118,24 +118,6 @@ class TourController extends Controller
         ]);
     }
 
-    /** Check-out, days and nights must match the duration. */
-    private function checkDuration(array $v): void
-    {
-        $p = \App\Support\PackageDuration::parse($v['duration'] ?? null);
-        if (!$p || $p['nights'] < 1) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['duration' => \App\Support\PackageDuration::FORMAT_HINT]);
-        }
-        $errors = [];
-        $stay = \Carbon\Carbon::parse($v['checkin_date'])->diffInDays(\Carbon\Carbon::parse($v['checkout_date']));
-        if ((int) $stay !== $p['nights']) {
-            $errors['checkout_date'] = "Your duration is {$p['nights']} nights — check-out must be {$p['nights']} nights after check-in.";
-        }
-        if ((int) $v['days'] !== $p['days'] || (int) $v['nights'] !== $p['nights']) {
-            $errors['days'] = "Days / Nights must match your duration ({$p['days']} days / {$p['nights']} nights).";
-        }
-        if ($errors) throw \Illuminate\Validation\ValidationException::withMessages($errors);
-    }
-
     /** Store uploaded images (max MAX_IMAGES per package, saved ones included). */
     private function saveImages(Request $request, Tour $tour): void
     {
@@ -190,10 +172,10 @@ class TourController extends Controller
             'leaving_from'  => 'nullable|integer|exists:flights_airports,id',
             'going_to'      => 'nullable|integer|exists:flights_airports,id|different:leaving_from',
             'checkin_date'  => 'required|date',
-            'checkout_date' => 'required|date|after:checkin_date',
-            'days'          => 'required|integer|min:1',
-            'nights'        => 'required|integer|min:0',
-            'class'         => 'required|string|max:255',
+            'checkout_date' => 'required|date|after_or_equal:checkin_date', // same day allowed (1-day tours)
+            'days'          => 'nullable|integer|min:0',
+            'nights'        => 'nullable|integer|min:0',
+            'class'         => 'nullable|string|max:255',
             'desc'          => 'required|string',
             'inclusions'    => 'nullable|array',
             'inclusions.*'  => 'integer|exists:tour_inclusions,id',
@@ -205,7 +187,7 @@ class TourController extends Controller
             'translations.*.policy' => 'nullable|string',
             'featured'      => 'required|in:0,1',
             'status'        => 'required|in:0,1',
-            'stars'         => 'required|string|max:225',
+            'stars'         => 'nullable|string|max:225',
             'rating'        => 'required|string|max:225',
             'adults'        => 'required|integer|min:0',
             'childs'        => 'required|integer|min:0',
@@ -213,7 +195,6 @@ class TourController extends Controller
             'images'        => 'nullable|array|max:' . self::MAX_IMAGES,
             'images.*'      => 'image|mimes:jpeg,png,jpg,webp|max:5120', // JPG, PNG, WEBP up to 5 MB
         ]);
-        $this->checkDuration($validated);
 
         $validated['inclusions'] = $request->inclusions ?? [];
         $validated['exclusions'] = $request->exclusions ?? [];
@@ -288,10 +269,10 @@ class TourController extends Controller
             'leaving_from'  => 'nullable|integer|exists:flights_airports,id',
             'going_to'      => 'nullable|integer|exists:flights_airports,id|different:leaving_from',
             'checkin_date'  => 'required|date',
-            'checkout_date' => 'required|date|after:checkin_date',
-            'days'          => 'required|integer|min:1',
-            'nights'        => 'required|integer|min:0',
-            'class'         => 'required|string|max:255',
+            'checkout_date' => 'required|date|after_or_equal:checkin_date', // same day allowed (1-day tours)
+            'days'          => 'nullable|integer|min:0',
+            'nights'        => 'nullable|integer|min:0',
+            'class'         => 'nullable|string|max:255',
             'desc'          => 'required|string',
             'inclusions'    => 'nullable|array',
             'inclusions.*'  => 'integer|exists:tour_inclusions,id',
@@ -303,7 +284,7 @@ class TourController extends Controller
             'translations.*.policy' => 'nullable|string',
             'featured'      => 'required|in:0,1',
             'status'        => 'required|in:0,1',
-            'stars'         => 'required|string|max:225',
+            'stars'         => 'nullable|string|max:225',
             'rating'        => 'required|string|max:225',
             'adults'        => 'required|integer|min:0',
             'childs'        => 'required|integer|min:0',
@@ -311,7 +292,6 @@ class TourController extends Controller
             'images'        => 'nullable|array|max:' . self::MAX_IMAGES,
             'images.*'      => 'image|mimes:jpeg,png,jpg,webp|max:5120', // JPG, PNG, WEBP up to 5 MB
         ]);
-        $this->checkDuration($validated);
 
         $validated['inclusions'] = $request->inclusions ?? [];
         $validated['exclusions'] = $request->exclusions ?? [];
