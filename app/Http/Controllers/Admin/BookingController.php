@@ -911,6 +911,45 @@ public function update(Request $request, $type, $id)
     // ðŸ"¹ Update status
     $booking->booking_status_flag = $request->booking_status;
     $booking->booking_payment_state = $request->payment_status;
+
+    // Flight record: PNR + ticket number per traveller
+    if ($type === 'flight') {
+        $request->validate([
+            'booking_air_pnr' => 'nullable|string|max:50',
+            'tickets'         => 'nullable|array',
+            'tickets.*'       => 'nullable|string|max:40',
+        ]);
+        if ($request->has('booking_air_pnr')) {
+            $booking->booking_air_pnr = strtoupper(trim((string) $request->booking_air_pnr)) ?: null;
+        }
+        if ($request->has('tickets')) {
+            $guests = $booking->booking_guest;
+            while (is_string($guests)) { $guests = json_decode($guests, true); }
+            $guests = array_values(is_array($guests) ? $guests : []);
+            $old = collect($booking->booking_ticket_numbers ?? []);
+            $list = [];
+            foreach ((array) $request->input('tickets') as $i => $no) {
+                $no = trim((string) $no);
+                if ($no === '') continue;
+                $g = $guests[$i] ?? [];
+                $name = trim(($g['first_name'] ?? '') . ' ' . ($g['last_name'] ?? ''));
+                $prev = $old->first(fn ($t) => ($t['ticket'] ?? null) === $no) ?? [];
+                $list[] = [
+                    'traveler_id' => $prev['traveler_id'] ?? (string) ($i + 1),
+                    'name'        => $name ?: ($prev['name'] ?? ''),
+                    'ticket'      => $no,
+                    'type'        => $prev['type'] ?? 'ETICKET',
+                    'status'      => $prev['status'] ?? 'ISSUED',
+                ];
+            }
+            $booking->booking_ticket_numbers = $list ?: null;
+            if ($list && !$booking->booking_ticketed_at) {
+                $booking->booking_ticketed_at = now();
+            } elseif (!$list) {
+                $booking->booking_ticketed_at = null;
+            }
+        }
+    }
     $booking->save();
 
     // ðŸ”¹ Send email ONLY if status changed

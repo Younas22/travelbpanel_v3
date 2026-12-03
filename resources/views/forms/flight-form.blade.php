@@ -167,7 +167,7 @@
                         <div class="flex-1">
                             <label class="text-[10px] text-gray-500 block mb-0.5 font-medium uppercase tracking-wide">{{t('flightform.passengers')}}</label>
                             <div class="text-gray-900 font-semibold text-[13px]">
-                                <span id="flightPassengerDisplay">{{ isset($flight_search['passenger_count']) && $flight_search['passenger_count'] ? $flight_search['passenger_count'] : 1 }} Passenger</span>
+                                <span id="flightPassengerDisplay">{{ $pc = max(1, (int) ($flight_search['passenger_count'] ?? 1)) }} {{ $pc === 1 ? 'Passenger' : 'Passengers' }}</span>
                                 <i class="fas fa-chevron-down text-gray-400 text-[14px] ml-1"></i>
                             </div>
                         </div>
@@ -186,7 +186,7 @@
                                 <button type="button" class="passenger-btn w-7 h-7 rounded-full border-2 border-gray-300 flex items-center justify-center hover:bg-gray-100" data-type="adult" data-action="minus">
                                     <i class="fas fa-minus text-gray-600 text-[10px]"></i>
                                 </button>
-                                <span id="flightAdultCount" class="w-6 text-center font-semibold text-[13px]">{{ isset($flight_search['adult']) && $flight_search['adult'] ? $flight_search['adult'] : 1 }}</span>
+                                <span id="flightAdultCount" class="w-6 text-center font-semibold text-[13px]">{{ max(1, (int) ($flight_search['adults'] ?? 1)) }}</span>
                                 <button type="button" class="passenger-btn w-7 h-7 rounded-full border-2 border-[color:var(--site-primary)] bg-[#E6F3FB] flex items-center justify-center" data-type="adult" data-action="plus">
                                     <i class="fas fa-plus text-[color:var(--site-icon)] text-[10px]"></i>
                                 </button>

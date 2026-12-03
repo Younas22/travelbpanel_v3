@@ -57,6 +57,40 @@
             };
             $logoUrl = fn($code) => 'https://assets.duffel.com/img/airlines/for-light-background/full-color-logo/' . $code . '.svg';
             $isRound = ($flight_search['trip_type'] ?? '') === 'round';
+            // Connection (layover) time between two segments of one leg — works for every supplier:
+            // booking_time may be a full datetime (Amadeus, Duffel) or only a time (Sabre) → combine with the date.
+            $segMoment = function ($point) {
+                try {
+                    $bt = (string) ($point['booking_time'] ?? '');
+                    if (preg_match('/\d{4}-\d{2}-\d{2}/', $bt)) return \Carbon\Carbon::parse($bt);
+                    if (!empty($point['date'])) return \Carbon\Carbon::parse($point['date'] . ' ' . ($bt !== '' ? substr($bt, 0, 5) : ($point['time'] ?? '')));
+                } catch (\Throwable $e) {}
+                return null;
+            };
+            $layover = function ($seg, $next) use ($segMoment) {
+                $from = $segMoment($seg['arrival'] ?? []); $to = $segMoment($next['departure'] ?? []);
+                if (!$from || !$to || $to->lessThanOrEqualTo($from)) return null;
+                $m = $from->diffInMinutes($to);
+                return ['airport' => $seg['arrival']['airport'] ?? '', 'text' => intdiv($m, 60) . 'h ' . str_pad($m % 60, 2, '0', STR_PAD_LEFT) . 'm'];
+            };
+            $legLayovers = function ($leg) use ($layover) {
+                $out = [];
+                for ($i = 0; $i < count($leg) - 1; $i++) { if ($l = $layover($leg[$i], $leg[$i + 1])) $out[] = $l; }
+                return $out;
+            };
+            // Fare type badge (PUB / NEG / CORP / VFR …) + content source badge (GDS / NDC) — shown only when the supplier sends them
+            $fareCode = function ($raw) {
+                $t = strtoupper(trim(explode(',', (string) $raw)[0] ?? ''));
+                $map = ['PUBLISHED' => 'PUB', 'NEGOTIATED' => 'NEG', 'CORPORATE' => 'CORP', 'PRIVATE' => 'PRV'];
+                return $t === '' ? null : ($map[$t] ?? substr($t, 0, 4));
+            };
+            $sourceCode = function ($raw) {
+                $s = strtoupper(trim((string) $raw));
+                if ($s === '') return null;
+                return str_contains($s, 'NDC') ? 'NDC' : ($s === 'GDS' ? 'GDS' : substr($s, 0, 4));
+            };
+            $fareTypeLabel = fn($raw) => collect(explode(',', (string) $raw))->map(fn($t) => ucwords(strtolower(str_replace('_', ' ', trim($t)))))->filter()->implode(' / ');
+
             $stopsLabel = fn($n) => $n == 0 ? t('flightlist.direct') : ($n . ' ' . ($n == 1 ? t('flightlist.stop') : t('flightlist.stops')));
 
             // Filter data
@@ -274,6 +308,25 @@
                                         <small>{{ $first['carrier']['operating'] }} {{ $first['flight_number'] ?? '' }}</small>
                                     </div>
                                     <span class="fl-stops-badge {{ $outStops == 0 ? 'is-direct' : '' }}">{{ $stopsLabel($outStops) }}</span>
+
+                                @php
+                                    $fbFare   = $fareCode($first['fare_type'] ?? null);
+                                    $fbBrand  = $first['branded_fare'] ?? null;
+                                    $fbSource = $sourceCode($first['source'] ?? null);
+                                @endphp
+                                @if($fbFare || $fbSource)
+                                    <div class="fl-fare-badges">
+                                        @if($fbFare)
+                                            <span class="fl-fare-badge-wrap" title="{{ $fareTypeLabel($first['fare_type']) }} fare">
+                                                <span class="fl-fare-badge {{ $fbFare === 'PUB' ? 'is-pub' : 'is-special' }}">{{ $fbFare }}</span>
+                                                @if($fbBrand)<small>{{ strtoupper(str_replace('_', ' ', $fbBrand)) }}</small>@endif
+                                            </span>
+                                        @endif
+                                        @if($fbSource)
+                                            <span class="fl-fare-badge is-source {{ $fbSource === 'NDC' ? 'is-ndc' : 'is-gds' }}" title="Content source: {{ $fbSource }}">{{ $fbSource }}</span>
+                                        @endif
+                                    </div>
+                                @endif
                                 </div>
 
                                 <div class="fl-legs">
@@ -306,6 +359,11 @@
                                         @if(!empty($leg[0]['departure']['date_convert']))
                                             <span><i class="far fa-calendar"></i> {{ $leg[0]['departure']['date_convert'] }}</span>
                                         @endif
+                                    @endforeach
+                                    @foreach($legs as $legIndex => $leg)
+                                        @foreach($legLayovers($leg) as $lay)
+                                            <span class="fl-layover-chip"><i class="fas fa-hourglass-half"></i> @if($isRound){{ $legIndex === 0 ? t('flightlist.outbound') : t('flightform.return') }} · @endif Connection {{ $lay['airport'] }}: {{ $lay['text'] }}</span>
+                                        @endforeach
                                     @endforeach
                                     @if($cabinBag)
                                         <span><i class="fas fa-suitcase"></i> {{ t('flightlist.cabin_bag') }}: {{ $cabinBag }}</span>
@@ -347,8 +405,12 @@
                                             <span>{{ $legIndex === 0 ? t('flightlist.outbound') : t('flightform.return') }}</span>
                                             <b>{{ $leg[0]['departure']['airport'] }} <i class="fas fa-arrow-right"></i> {{ end($leg)['arrival']['airport'] }}</b>
                                             <small>{{ $leg[0]['departure']['date_convert'] ?? '' }}</small>
+                                            @if($legIndex === 0 && !empty($first['fare_type']))<small class="fl-faretype-chip"><i class="fas fa-tag"></i> Fare: {{ $fareTypeLabel($first['fare_type']) }}</small>@endif
                                         </div>
-                                        @foreach($leg as $seg)
+                                        @foreach($leg as $segIndex => $seg)
+                                            @if($segIndex > 0 && ($lay = $layover($leg[$segIndex - 1], $seg)))
+                                                <div class="fl-seg-layover"><i class="fas fa-hourglass-half"></i> Connection in {{ $lay['airport'] }} · {{ $lay['text'] }}</div>
+                                            @endif
                                             <div class="fl-seg">
                                                 <div class="fl-seg-airline">
                                                     <img src="{{ $logoUrl($seg['carrier']['operating']) }}" alt="" onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.png') }}';">
@@ -631,4 +693,43 @@
 </script>
 @endif
 
+{{-- Booking page skeleton: shown the moment "Book" is clicked, until the booking page opens --}}
+<div class="fl-skel-page fl-skel-overlay" id="flBookSkeleton" hidden aria-hidden="true">
+    <div class="fl-skel-book">
+        <div class="fl-skel-book-main">
+            <div class="fl-skel-steps">@for($st = 0; $st < 3; $st++)<span class="sk sk-step"></span>@endfor</div>
+            <div class="fl-skel-panel">
+                <div class="fl-skel-airline"><span class="sk sk-logo"></span><span class="sk sk-name"></span></div>
+                <div class="fl-skel-fields">@for($f = 0; $f < 6; $f++)<div><span class="sk sk-small"></span><span class="sk sk-input"></span></div>@endfor</div>
+                <div class="fl-skel-fields is-wide"><div><span class="sk sk-small"></span><span class="sk sk-input"></span></div></div>
+                <div class="fl-skel-actions"><span class="sk sk-btn-sm"></span><span class="sk sk-btn-md"></span></div>
+            </div>
+        </div>
+        <aside class="fl-skel-book-side">
+            <span class="sk sk-timer"></span>
+            <div class="fl-skel-panel">
+                <span class="sk sk-title"></span>
+                <div class="fl-skel-airline"><span class="sk sk-logo-lg"></span><div style="flex:1"><span class="sk sk-line"></span><span class="sk sk-line is-short"></span></div></div>
+                @for($r = 0; $r < 4; $r++)<div class="fl-skel-sumrow"><span class="sk sk-small"></span><span class="sk sk-small"></span></div>@endfor
+                <span class="sk sk-card"></span>
+                <div class="fl-skel-sumrow"><span class="sk sk-line is-short"></span><span class="sk sk-amount"></span></div>
+            </div>
+        </aside>
+    </div>
+</div>
+<script>
+(function () {
+    var sk = document.getElementById('flBookSkeleton');
+    if (!sk) return;
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form.closest || !form.closest('.fl-card') || e.defaultPrevented) return;
+        sk.hidden = false;
+        document.body.classList.add('fl-skel-lock');
+        window.scrollTo(0, 0);
+    });
+    // back button (page restored from cache) → hide it again
+    window.addEventListener('pageshow', function () { sk.hidden = true; document.body.classList.remove('fl-skel-lock'); });
+})();
+</script>
 @endsection

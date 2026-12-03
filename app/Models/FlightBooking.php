@@ -26,6 +26,10 @@ class FlightBooking extends Model
         'booking_code_ref',
         'booking_status_flag',
         'booking_air_pnr',
+        'booking_order_id',
+        'booking_ticket_numbers',
+        'booking_ticket_response',
+        'booking_ticketed_at',
         'booking_fare_base',
         'booking_adult_count',
         'booking_child_count',
@@ -58,6 +62,9 @@ class FlightBooking extends Model
         'booking_guest' => 'array',
         'booking_flight_segment' => 'array',
         'booking_user_data' => 'array',
+        'booking_ticket_numbers' => 'array',
+        'booking_ticket_response' => 'array',
+        'booking_ticketed_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
@@ -310,5 +317,20 @@ class FlightBooking extends Model
         }
         
         return $query;
+    }
+
+    /** PNR created but not paid yet (Reserve button): pay → ticket is issued. */
+    /** Reserve / Issue Ticket flow is only for Amadeus Quick Connect. */
+    public static function supportsReserve(?string $supplier): bool
+    {
+        return str_contains(preg_replace('/[^a-z]/', '', strtolower((string) $supplier)), 'amadeusquickconnect');
+    }
+
+    public function isReserved(): bool
+    {
+        return self::supportsReserve($this->booking_supplier_name)
+            && !empty($this->booking_air_pnr)
+            && $this->booking_payment_state !== 'paid'
+            && $this->booking_status_flag !== 'cancelled';
     }
 }

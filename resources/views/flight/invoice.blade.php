@@ -49,6 +49,14 @@
     $logoUrl = fn($code) => 'https://assets.duffel.com/img/airlines/for-light-background/full-color-logo/' . $code . '.svg';
     $bagText = fn($raw) => ($raw === null || $raw === '') ? '—' : (is_numeric($raw) ? (int) $raw . ' PC' : (string) $raw);
     $pnr = $booking->booking_air_pnr;
+    // Reserved = PNR created (Reserve button) but not paid yet → "Issue Ticket" pays and tickets it
+    $isReserved = $booking->isReserved();
+    $tickets = collect($booking->booking_ticket_numbers ?? []);
+    $ticketsByName = $tickets->keyBy(fn ($t) => strtoupper(preg_replace('/\s+/', ' ', trim((string) ($t['name'] ?? '')))));
+    $ticketFor = function ($guest, $index) use ($tickets, $ticketsByName) {
+        $name = strtoupper(preg_replace('/\s+/', ' ', trim(($guest['first_name'] ?? '') . ' ' . ($guest['last_name'] ?? ''))));
+        return $ticketsByName[$name]['ticket'] ?? ($tickets[$index]['ticket'] ?? null);
+    };
     $adultCount = (int) $booking->booking_adult_count;
     $childCount = (int) $booking->booking_child_count;
     $infantCount = (int) $booking->booking_infant_count;
@@ -57,6 +65,7 @@
     // Header message follows the real state, never "confirmed" before it is
     [$headState, $headIcon, $headMsg] = match (true) {
         $isCancelled => ['is-cancelled', 'fa-circle-xmark', t('hotelinvoice.msgCancelled')],
+        $isReserved => ['is-pending', 'fa-calendar-check', 'Your seats are reserved (PNR ' . $pnr . '). Pay to issue your e-ticket.'],
         $isConfirmed => ['is-confirmed', 'fa-check', t('flightinvoice.msgConfirmed')],
         $isPaid => ['is-pending', 'fa-check', t('flightinvoice.msgPaidPending')],
         $gateway === 'after_pay' => ['is-pending', 'fa-check', t('flightinvoice.msgPayLater')],
@@ -156,13 +165,22 @@
                 <div><small>{{ t('flightinvoice.bookingpnr') }}</small><b dir="ltr">{{ $pnr }}</b></div>
             </div>
         @endif
+        @if($tickets->isNotEmpty())
+            <div class="inv-status-item">
+                <span class="inv-status-icon"><i class="fas fa-ticket"></i></span>
+                <div><small>E-ticket</small><b class="inv-badge is-success"><i class="fas fa-check"></i> Issued{{ $booking->booking_ticketed_at ? ' · ' . $booking->booking_ticketed_at->format('d M Y') : '' }}</b></div>
+            </div>
+        @endif
         <div class="inv-status-item">
             <span class="inv-status-icon"><i class="far fa-calendar"></i></span>
             <div><small>{{ t('hotelinvoice.invoiceDate') }}</small><b dir="ltr">{{ $booking->created_at->format('d M Y') }}</b></div>
         </div>
         <div class="inv-status-item">
             <span class="inv-status-icon"><i class="fas fa-clipboard-check"></i></span>
-            <div><small>{{ t('hotelinvoice.bookingStatus') }}</small><b class="inv-badge {{ $badge($status) }}">{{ $stateText($status) }}</b></div>
+            <div><small>{{ t('hotelinvoice.bookingStatus') }}</small>
+                @if($isReserved)<b class="inv-badge is-info"><i class="far fa-calendar-check"></i> Reserved</b>
+                @else<b class="inv-badge {{ $badge($status) }}">{{ $stateText($status) }}</b>@endif
+            </div>
         </div>
         <div class="inv-status-item">
             <span class="inv-status-icon"><i class="fas fa-wallet"></i></span>
@@ -217,44 +235,6 @@
                 </section>
             @endif
 
-            <!-- Travellers -->
-            <section class="inv-card">
-                <h2 class="inv-card-title"><i class="fas fa-users"></i> {{ t('flightinvoice.travellersInfo') }}</h2>
-                @if(count($guestData))
-                    <table class="inv-table">
-                        <thead>
-                            <tr>
-                                <th>{{ t('flightinvoice.no') }}</th>
-                                <th>{{ t('flightinvoice.name') }}</th>
-                                <th>{{ t('flightinvoice.dateOfBirth') }}</th>
-                                <th>{{ t('flightinvoice.passportNo') }}</th>
-                                <th>{{ t('flightinvoice.passportExpiry') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($guestData as $index => $guest)
-                                @php $type = $guest['traveller_type'] ?? 'adults'; @endphp
-                                <tr>
-                                    <td data-label="{{ t('flightinvoice.no') }}">{{ $index + 1 }}</td>
-                                    <td data-label="{{ t('flightinvoice.name') }}" dir="auto">
-                                        <span><b>{{ $title($guest['gender'] ?? '') }} {{ trim(($guest['first_name'] ?? '') . ' ' . ($guest['last_name'] ?? '')) ?: '—' }}</b>
-                                        <span class="inv-chip {{ $type === 'adults' ? '' : 'is-muted' }}">{{ $guestType($type) }}</span></span>
-                                    </td>
-                                    <td data-label="{{ t('flightinvoice.dateOfBirth') }}" dir="ltr">{{ $date($guest['dob_day'] ?? null, $guest['dob_month'] ?? null, $guest['dob_year'] ?? null) }}</td>
-                                    <td data-label="{{ t('flightinvoice.passportNo') }}" dir="ltr">
-                                        <span>{{ $guest['passport'] ?? '' ?: '—' }}
-                                        @if(!empty($guest['nationality']))<small>{{ t('flightinvoice.nationality') }}: {{ strtoupper($guest['nationality']) }}</small>@endif</span>
-                                    </td>
-                                    <td data-label="{{ t('flightinvoice.passportExpiry') }}" dir="ltr">{{ $date($guest['passport_day_expiry'] ?? null, $guest['passport_month_expiry'] ?? null, $guest['passport_year_expiry'] ?? null) }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                @else
-                    <p class="inv-empty">—</p>
-                @endif
-            </section>
-
             <!-- Payment method -->
             @if($gateway)
                 <section class="inv-card">
@@ -273,15 +253,6 @@
                 </section>
             @endif
 
-            <!-- Important information -->
-            <section class="inv-card inv-notes">
-                <h2 class="inv-card-title"><i class="fas fa-circle-info"></i> {{ t('flightinvoice.importantInfo') }}</h2>
-                <ul>
-                    @foreach(['info1', 'info2', 'info3', 'info4'] as $info)
-                        <li>{{ t('flightinvoice.' . $info) }}</li>
-                    @endforeach
-                </ul>
-            </section>
         </div>
 
         <!-- Booking summary -->
@@ -328,8 +299,13 @@
                     <div class="inv-pay" data-html2canvas-ignore>
                         @if($canPay)
                             <form method="get" action="{{ route('payment', ['gateway_name' => $gateway, 'booking_ref' => $booking->booking_code_ref]) }}" id="invPayForm">
-                                <button type="submit" class="inv-pay-btn"><i class="fas fa-lock"></i> <span>{{ t('flightinvoice.payNow') }}</span></button>
+                                @if($isReserved)
+                                    <button type="submit" class="inv-pay-btn"><i class="fas fa-ticket"></i> <span>Issue Ticket</span></button>
+                                @else
+                                    <button type="submit" class="inv-pay-btn"><i class="fas fa-lock"></i> <span>{{ t('flightinvoice.payNow') }}</span></button>
+                                @endif
                             </form>
+                            @if($isReserved)<p class="inv-secure"><i class="far fa-calendar-check"></i> Pay to issue the e-ticket for PNR <b dir="ltr">{{ $pnr }}</b>.</p>@endif
                             <p class="inv-secure"><i class="fas fa-shield-halved"></i> {{ t('flightinvoice.securePayment') }} · {{ $gatewayName }}</p>
                         @elseif($isPaid)
                             <div class="inv-paid"><i class="fas fa-circle-check"></i> {{ t('hotelinvoice.paymentCompleted') }}</div>
@@ -340,6 +316,63 @@
                 </div>
             </div>
         </aside>
+    </div>
+
+    <div class="inv-full">
+            <!-- Travellers -->
+            <section class="inv-card">
+                <h2 class="inv-card-title"><i class="fas fa-users"></i> {{ t('flightinvoice.travellersInfo') }}</h2>
+                @if(count($guestData))
+                    <table class="inv-table">
+                        <thead>
+                            <tr>
+                                <th>{{ t('flightinvoice.no') }}</th>
+                                <th>{{ t('flightinvoice.name') }}</th>
+                                <th>{{ t('flightinvoice.dateOfBirth') }}</th>
+                                <th>{{ t('flightinvoice.passportNo') }}</th>
+                                <th>{{ t('flightinvoice.passportExpiry') }}</th>
+                                @if($pnr)<th>PNR</th>@endif
+                                @if($tickets->isNotEmpty())<th>Ticket No.</th>@endif
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($guestData as $index => $guest)
+                                @php $type = $guest['traveller_type'] ?? 'adults'; @endphp
+                                <tr>
+                                    <td data-label="{{ t('flightinvoice.no') }}">{{ $index + 1 }}</td>
+                                    <td data-label="{{ t('flightinvoice.name') }}" dir="auto">
+                                        <span><b>{{ $title($guest['gender'] ?? '') }} {{ trim(($guest['first_name'] ?? '') . ' ' . ($guest['last_name'] ?? '')) ?: '—' }}</b>
+                                        <span class="inv-chip {{ $type === 'adults' ? '' : 'is-muted' }}">{{ $guestType($type) }}</span></span>
+                                    </td>
+                                    <td data-label="{{ t('flightinvoice.dateOfBirth') }}" dir="ltr">{{ $date($guest['dob_day'] ?? null, $guest['dob_month'] ?? null, $guest['dob_year'] ?? null) }}</td>
+                                    <td data-label="{{ t('flightinvoice.passportNo') }}" dir="ltr">
+                                        <span>{{ $guest['passport'] ?? '' ?: '—' }}
+                                        @if(!empty($guest['nationality']))<small>{{ t('flightinvoice.nationality') }}: {{ strtoupper($guest['nationality']) }}</small>@endif</span>
+                                    </td>
+                                    <td data-label="{{ t('flightinvoice.passportExpiry') }}" dir="ltr">{{ $date($guest['passport_day_expiry'] ?? null, $guest['passport_month_expiry'] ?? null, $guest['passport_year_expiry'] ?? null) }}</td>
+                                    @if($pnr)
+                                        <td data-label="PNR" dir="ltr" class="inv-ticket-cell"><b>{{ $pnr }}</b></td>
+                                    @endif
+                                    @if($tickets->isNotEmpty())
+                                        <td data-label="Ticket No." dir="ltr" class="inv-ticket-cell"><b>{{ $ticketFor($guest, $index) ?: '—' }}</b></td>
+                                    @endif
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                @else
+                    <p class="inv-empty">—</p>
+                @endif
+            </section>
+            <!-- Important information -->
+            <section class="inv-card inv-notes">
+                <h2 class="inv-card-title"><i class="fas fa-circle-info"></i> {{ t('flightinvoice.importantInfo') }}</h2>
+                <ul>
+                    @foreach(['info1', 'info2', 'info3', 'info4'] as $info)
+                        <li>{{ t('flightinvoice.' . $info) }}</li>
+                    @endforeach
+                </ul>
+            </section>
     </div>
 
     <!-- Document footer strip -->

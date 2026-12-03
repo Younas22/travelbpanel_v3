@@ -66,8 +66,7 @@ Route::post('/track-ticket/{ticket:ticket_number}/reply',  [TicketLookupControll
 Route::prefix('user')->name('user.')->group(function () {
     Route::get('/register',  [UserAuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [UserAuthController::class, 'register'])->name('register.submit');
-    // GET too: a stale tab / back button / expired session lands here instead of a 405
-    Route::match(['get', 'post'], '/logout', [UserAuthController::class, 'logout'])->name('logout');
+    Route::post('/logout',   [UserAuthController::class, 'logout'])->name('logout');
 
     // Protected user routes
     Route::middleware('user')->group(function () {
@@ -162,6 +161,7 @@ Route::get('/flights/{origin}/{destination}/{trip}/{flight_type}/{departure_date
 Route::post('/flight_booking', [FlightsController::class, 'flight_booking'])->name('flight_booking');
 Route::post('/flights/booking', [FlightsController::class, 'booking'])->name('flights.booking');
 Route::get('/flight/invoice/{booking_ref}',  [FlightsController::class, 'invoice'])->name('flight.invoice');
+Route::get('/flight/reserve/{booking_ref}', [FlightsController::class, 'reserve'])->name('flight.reserve');
 Route::post('/flight/send-invoice-email/{booking_ref}', [FlightsController::class, 'sendInvoiceEmail'])->name('flight.send-invoice-email');
 Route::get('/payment/flight/{gateway_name}/{booking_ref}',  [FlightsController::class, 'payment'])->name('payment');
 Route::get('flight/payment/success',  [FlightsController::class, 'payment_success'])->name('payment_success');

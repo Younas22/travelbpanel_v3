@@ -145,6 +145,13 @@ class TravelPartner extends Model
     }
 
     /** API environment sent to the supplier controllers: Development mode on → "dev" (test API), off → "pro" (live API). */
+    /** API route prefix for this supplier: "amadeus_quick_connect_(AQC)" → "amadeus_quick_connect". */
+    public function apiSlug(): string
+    {
+        $slug = strtolower(preg_replace('/\s*\(.*?\)\s*/', '', (string) $this->company_name));
+        return trim(preg_replace('/[^a-z0-9_]+/', '_', $slug), '_');
+    }
+
     public function apiEnv(): string
     {
         return $this->development_mode ? 'dev' : 'pro';

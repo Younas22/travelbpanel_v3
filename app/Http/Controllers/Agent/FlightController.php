@@ -63,7 +63,7 @@ class FlightController extends Controller
             $all_flights = [];
 
             foreach ($suppliers as $supplier) {
-                $endpoint = url('/') . '/api/' . $supplier->company_name . '/flight_search';
+                $endpoint = url('/') . '/api/' . $supplier->apiSlug() . '/flight_search';
                 try {
                     $response = Http::post($endpoint, array_merge($payload, [
                         'endpoint'         => $endpoint,

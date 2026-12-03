@@ -93,6 +93,13 @@
         <input type="hidden" name="partner_name" value="{{ encrypt($first->supplier)}}">
 
         <div class="hb-main">
+            @if(app()->isLocal() || config('app.debug'))
+                {{-- Development only: fill every contact / traveller field with test data --}}
+                <div class="fb-devfill">
+                    <span><i class="fas fa-code"></i> Development mode</span>
+                    <button type="button" class="fb-devfill-btn" id="fbFillTestData"><i class="fas fa-wand-magic-sparkles"></i> Fill Test Data</button>
+                </div>
+            @endif
             <ol class="hb-steps" aria-label="{{ t('hotelbooking.booking_progress') }}">
                 @foreach($steps as $key => $step)
                     <li class="hb-step {{ $stepNo[$key] === 1 ? 'is-active' : '' }}" data-step="{{ $stepNo[$key] }}">
@@ -259,12 +266,14 @@
                                         </label>
                                         <label class="hb-field">
                                             <span>{{ t('flightbooking.nationality') }} <em>*</em></span>
-                                            <select class="fb-input" name="{{ $g['nat'] }}{{ $i }}" required>
-                                                <option value="">{{ t('flightbooking.select_country') }}</option>
-                                                @foreach($countries as $country)
-                                                    <option value="{{ strtolower($country->country_code) }}" {{ $selected($g['nat'] . $i, strtolower($country->country_code)) }}>{{ $country->country }}</option>
-                                                @endforeach
-                                            </select>
+                                            <span class="hb-input-wrap"><i class="fas fa-flag"></i>
+                                                <select class="fb-input fb-nationality" name="{{ $g['nat'] }}{{ $i }}" required data-placeholder="{{ t('flightbooking.select_country') }}">
+                                                    <option value="">{{ t('flightbooking.select_country') }}</option>
+                                                    @foreach($countries as $country)
+                                                        <option value="{{ strtolower($country->country_code) }}" {{ $selected($g['nat'] . $i, strtolower($country->country_code)) }}>{{ $country->country }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </span>
                                             <small class="hb-error"></small>
                                         </label>
                                         @foreach([
@@ -350,12 +359,27 @@
                     <div class="is-amount"><small>{{ t('hotelbooking.amount_to_pay') }}</small><b>{{ $fareText }}</b></div>
                 </div>
                 <p class="hb-secure-note"><i class="fas fa-shield-halved"></i> {{ t('hotelbooking.pay_secure_note') }}</p>
+                @php $aqc = \App\Models\FlightBooking::supportsReserve($first->supplier ?? ''); @endphp
+                @if($aqc)
+                <p class="hb-secure-note fb-reserve-note"><i class="far fa-calendar-check"></i> <b>Reserve</b> creates your booking (PNR) with the airline now — you can pay later from your invoice.</p>
+                @endif
 
                 <div class="hb-actions">
                     <button type="button" class="fb-back" data-back="{{ $stepNo['travellers'] }}"><i class="fas fa-arrow-left"></i> {{ t('hotelbooking.back_travellers') }}</button>
+                    <div class="fb-pay-btns">
+                    @if($aqc)
+                    <button type="submit" class="fb-reserve-btn" id="fbReserve" title="Create the PNR now and pay later">
+                        <i class="far fa-calendar-check"></i> <span>Reserve</span>
+                    </button>
+                    <button type="submit" class="td-book-btn hb-next" id="fbConfirm" data-confirm>
+                        <i class="fas fa-ticket"></i> <span>Issue Ticket</span>
+                    </button>
+                    @else
                     <button type="submit" class="td-book-btn hb-next" id="fbConfirm" data-confirm>
                         <i class="fas fa-lock"></i> <span>{{ t('flightbooking.pay_now') }}</span>
                     </button>
+                    @endif
+                    </div>
                 </div>
             </section>
         </div>
@@ -422,5 +446,91 @@
 </div>
 
 @include('common.checkout-script')
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var $ = window.jQuery;
+
+    // Nationality: searchable (Select2) — type to filter countries
+    if ($ && $.fn.select2) {
+        $('.fb-nationality').each(function () {
+            var $sel = $(this);
+            $sel.select2({
+                width: '100%',
+                placeholder: $sel.data('placeholder') || '',
+                dropdownParent: $sel.closest('.hb-input-wrap'),
+            }).on('select2:select select2:clear', function () {
+                // let the checkout validation (native listeners) clear the error
+                this.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        });
+    }
+
+    // Reserve: same form, plus reserve=1 → PNR is created now, no payment
+    var reserveBtn = document.getElementById('fbReserve');
+    var bookForm = document.getElementById('MSF-multiStepForm');
+    if (reserveBtn && bookForm) {
+        bookForm.addEventListener('submit', function (e) {
+            var old = bookForm.querySelector('input[name="reserve"]');
+            if (old) old.remove();
+            if (e.submitter !== reserveBtn || e.defaultPrevented) return;
+            var h = document.createElement('input');
+            h.type = 'hidden'; h.name = 'reserve'; h.value = '1';
+            bookForm.appendChild(h);
+            reserveBtn.disabled = true;
+            reserveBtn.querySelector('span').textContent = 'Reserving…';
+            var pay = document.getElementById('fbConfirm');
+            if (pay) { pay.classList.remove('is-loading'); pay.querySelector('span').textContent = @json(t('flightbooking.pay_now')); }
+        });
+        window.addEventListener('pageshow', function () { reserveBtn.disabled = false; reserveBtn.querySelector('span').textContent = 'Reserve'; });
+    }
+
+    // Development: fill all fields with dummy data
+    var fillBtn = document.getElementById('fbFillTestData');
+    if (!fillBtn) return;
+    var firstNames = ['John', 'Sarah', 'Ali', 'Fatima', 'David', 'Emma', 'Omar', 'Aisha', 'James', 'Maria'];
+    var lastNames  = ['Smith', 'Khan', 'Brown', 'Ahmed', 'Wilson', 'Malik', 'Taylor', 'Hassan'];
+    var pick = function (a) { return a[Math.floor(Math.random() * a.length)]; };
+    var digits = function (n) { var s = ''; while (s.length < n) s += Math.floor(Math.random() * 10); return s; };
+    var thisYear = new Date().getFullYear();
+
+    function setSelect(el, value) {
+        var opts = Array.prototype.filter.call(el.options, function (o) { return o.value !== ''; });
+        if (!opts.length) return;
+        var match = opts.find(function (o) { return o.value === String(value); });
+        el.value = (match || opts[Math.floor(opts.length / 2)]).value;
+    }
+
+    fillBtn.addEventListener('click', function () {
+        var form = document.getElementById('MSF-multiStepForm');
+        var first = pick(firstNames), last = pick(lastNames);
+        form.querySelectorAll('input.fb-input, select.fb-input').forEach(function (el) {
+            if (!el.name || el.readOnly || el.disabled) return;
+            var n = el.name;
+            if (el.tagName === 'INPUT') {
+                if (/first_name/.test(n))      el.value = n.indexOf('user[') === 0 ? first : pick(firstNames);
+                else if (/last_name/.test(n))  el.value = n.indexOf('user[') === 0 ? last : pick(lastNames);
+                else if (/email/.test(n))      el.value = 'test' + digits(4) + '@example.com';
+                else if (/phone/.test(n))      el.value = '+44 7' + digits(9);
+                else if (/address/.test(n))    el.value = digits(2) + ' Test Street';
+                else if (/city/.test(n))       el.value = 'London';
+                else if (/passport_\d/.test(n) || /passport_[0-9]+$/.test(n)) el.value = 'AB' + digits(7);
+            } else {
+                if (/gender/.test(n))                     setSelect(el, 'm');
+                else if (el.classList.contains('fb-nationality') || /country/.test(n)) setSelect(el, 'gb');
+                else if (/day/.test(n))                   setSelect(el, String(1 + Math.floor(Math.random() * 28)).padStart(2, '0'));
+                else if (/month/.test(n))                 setSelect(el, 1 + Math.floor(Math.random() * 12));
+                else if (/issuance_year/.test(n))         setSelect(el, thisYear - 2);
+                else if (/year_expiry/.test(n))           setSelect(el, thisYear + 5);
+                else if (/year/.test(n))                  setSelect(el, null); // date of birth: middle of the allowed years for this traveller type
+                if ($ && $(el).data('select2')) $(el).trigger('change.select2');
+            }
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        fillBtn.innerHTML = '<i class="fas fa-check"></i> Test Data Filled';
+        setTimeout(function () { fillBtn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Fill Test Data'; }, 1500);
+    });
+});
+</script>
 
 @endsection

@@ -158,6 +158,7 @@
     @endunless
 
     @php
+        $flight_search = session('flight_search') ?: ($flight_search ?? []);
         $tour_search = session('tour_search');
         if (($flight_search['trip_type'] ?? '') === 'round') {
             $trip = "round";
@@ -209,7 +210,7 @@
     let hotelCheckinFromSession = "<?= isset($hotel_search['checkin']) && $hotel_search['checkin'] ? date('d-m-Y', strtotime($hotel_search['checkin'])) : '' ?>";
     let hotelCheckoutFromSession = "<?= isset($hotel_search['checkout']) && $hotel_search['checkout'] ? date('d-m-Y', strtotime($hotel_search['checkout'])) : '' ?>";
     let hotelNationalityFromSession = "<?= isset($hotel_search['nationality']) ? addslashes($hotel_search['nationality']) : '' ?>";
-    let flightPassengers = { adult: "<?=isset($flight_search['adult']) && $flight_search['adult'] ? $flight_search['adult'] : 1?>", child: <?=isset($flight_search['children']) && $flight_search['children'] ? $flight_search['children'] : 0?>, infant: <?=isset($flight_search['infants']) && $flight_search['infants'] ? $flight_search['infants'] : 0?> };
+    let flightPassengers = { adult: {{ max(1, (int) ($flight_search['adults'] ?? 1)) }}, child: {{ (int) ($flight_search['children'] ?? 0) }}, infant: {{ (int) ($flight_search['infants'] ?? 0) }} };
     let toursTravelers = { adult: {{ isset($tour_search['adult']) ? $tour_search['adult'] : 2 }}, child: {{ isset($tour_search['child']) ? $tour_search['child'] : 0 }} };
 
     // ========== DATE FORMATTERS ==========
@@ -895,6 +896,35 @@
         const returnDateAuto = new Date();
         returnDateAuto.setDate(flightToday.getDate() + 4);
 
+        // last searched dates from the session (Y-m-d)
+        (function () {
+            const sd = @json($flight_search['departure_date'] ?? null);
+            const sr = @json($flight_search['return_date'] ?? null);
+            const ymd = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+            const dep = ymd(sd), ret = ymd(sr);
+            if (dep && dep >= new Date(new Date().setHours(0, 0, 0, 0))) {
+                departureDateAuto.setTime(dep.getTime());
+                returnDateAuto.setTime((ret && ret >= dep ? ret : new Date(dep.getTime() + 2 * 86400000)).getTime());
+            }
+        })();
+
+        // keep the searched dates on the results page (/flights/o/d/trip/class/DD-MM-YYYY/DD-MM-YYYY/...)
+        (function () {
+            const seg = window.location.pathname.split('/');
+            const i = seg.indexOf('flights');
+            if (i < 0) return;
+            const parse = (v) => {
+                const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(v || '');
+                return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
+            };
+            const dep = parse(seg[i + 5]);
+            const ret = parse(seg[i + 6]);
+            if (dep && dep >= new Date(new Date().setHours(0, 0, 0, 0))) {
+                departureDateAuto.setTime(dep.getTime());
+                returnDateAuto.setTime((ret && ret >= dep ? ret : new Date(dep.getTime() + 2 * 86400000)).getTime());
+            }
+        })();
+
         const flightDepartureDate = document.getElementById('flightDepartureDate');
         const flightReturnDate = document.getElementById('flightReturnDate');
 
@@ -904,6 +934,7 @@
             dateFormat: "d-m-Y",
             minDate: "today",
             defaultDate: departureDateAuto,
+            locale: { firstDayOfWeek: 1 },
             onChange: function(selectedDates) {
                 if (selectedDates.length > 0) {
                     const depart = new Date(selectedDates[0]);
@@ -918,7 +949,8 @@
         const flightReturnPicker = flatpickr(flightReturnDate, {
             dateFormat: "d-m-Y",
             minDate: departureDateAuto,
-            defaultDate: returnDateAuto
+            defaultDate: returnDateAuto,
+            locale: { firstDayOfWeek: 1 }
         });
 
             window.flightDeparturePicker = flightDeparturePicker;
@@ -1068,6 +1100,7 @@
             url += `?fare_types=${fareTypes.join(',')}`;
         }
 
+        window.__noPageLoader = true; // the flight results page shows its own skeleton loader
         window.location.href = url;
         return false;
     }
@@ -1778,6 +1811,7 @@
 
     // ========== PAGE LOADER FUNCTIONS ==========
     function showPageLoader(loaderType = null) {
+        if (window.__noPageLoader) return; // flight search → results page has a skeleton loader
         const loader = document.getElementById('pageLoader');
 
         if (loader) {

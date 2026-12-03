@@ -9,6 +9,7 @@ use App\Http\Controllers\API\Hotels\AgodaController;
 use App\Http\Controllers\API\Hotels\WebbedsController;
 use App\Http\Controllers\API\Flights\SabreController;
 use App\Http\Controllers\API\Flights\AmadeusSelfController;
+use App\Http\Controllers\API\Flights\AmadeusQuickConnectController;
 use App\Http\Controllers\API\Flights\DuffelController;
 
 
@@ -127,27 +128,27 @@ Route::controller(WebbedsController::class)->group(function(){
 });
 
 Route::controller(WebbedsController::class)->group(function(){
-    Route::post('webbeds/test_credentials', 'test_credentials');
+    Route::middleware(\App\Http\Middleware\WebbedsApiLog::class)->post('webbeds/test_credentials', 'test_credentials');
 });
 
 Route::controller(WebbedsController::class)->group(function(){
-    Route::post('webbeds/hotel_search', 'hotel_search');
+    Route::middleware(\App\Http\Middleware\WebbedsApiLog::class)->post('webbeds/hotel_search', 'hotel_search');
 });
 
 Route::controller(WebbedsController::class)->group(function(){
-    Route::post('webbeds/hotel_details', 'hotel_details');
+    Route::middleware(\App\Http\Middleware\WebbedsApiLog::class)->post('webbeds/hotel_details', 'hotel_details');
 });
 
 Route::controller(WebbedsController::class)->group(function(){
-    Route::post('webbeds/hotel_booking', 'hotel_booking');
+    Route::middleware(\App\Http\Middleware\WebbedsApiLog::class)->post('webbeds/hotel_booking', 'hotel_booking');
 });
 
 Route::controller(WebbedsController::class)->group(function(){
-    Route::post('webbeds/hotel_getrooms_block', 'hotel_getrooms_block');
+    Route::middleware(\App\Http\Middleware\WebbedsApiLog::class)->post('webbeds/hotel_getrooms_block', 'hotel_getrooms_block');
 });
 
 Route::controller(WebbedsController::class)->group(function(){
-    Route::post('webbeds/cancel_booking', 'hotel_cancel_booking');
+    Route::middleware(\App\Http\Middleware\WebbedsApiLog::class)->post('webbeds/cancel_booking', 'hotel_cancel_booking');
 });
 
 
@@ -164,12 +165,37 @@ Route::controller(WebbedsController::class)->group(function(){
 */
 Route::controller(DuffelController::class)->group(function(){
     Route::post('duffel/flight_search', 'flight_search');
+    Route::post('duffel/test_credentials', 'test_credentials');
 });
 
 Route::controller(DuffelController::class)->group(function(){
     Route::post('duffel/booking', 'booking');
 });
 
+
+/*
+|--------------------------------------------------------------------------
+| Amadeus Quick-Connect (AQC) API ROUTES
+|--------------------------------------------------------------------------
+|
+| Enterprise REST/JSON flights: search, price, upsell, book, issue,
+| order management, queues and NDC seat map.
+|
+*/
+Route::controller(AmadeusQuickConnectController::class)->prefix('amadeus_quick_connect')->group(function(){
+    Route::post('test_credentials', 'test_credentials');
+    Route::post('flight_search', 'flight_search');
+    Route::post('flight_price', 'flight_price');
+    Route::post('flight_upsell', 'flight_upsell');
+    Route::post('booking', 'booking');
+    Route::post('issue_ticket', 'issue_ticket');
+    Route::post('get_order', 'get_order');
+    Route::post('get_order_by_pnr', 'get_order_by_pnr');
+    Route::post('cancel_order', 'cancel_order');
+    Route::post('patch_order', 'patch_order');
+    Route::post('queue_list', 'queue_list');
+    Route::post('seatmap_ndc', 'seatmap_ndc');
+});
 
 // Monthly WebBeds city/hotel import — hit by the server cron (secret token in the URL).
 Route::get('cron/webbeds/city-import/{token}', [\App\Http\Controllers\Admin\WebbedsCityImportController::class, 'cron'])->name('cron.webbeds.city-import');

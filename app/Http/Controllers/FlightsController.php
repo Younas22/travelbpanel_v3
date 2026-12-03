@@ -62,7 +62,45 @@ class FlightsController extends Controller
     {
         return view('flight.flights');
     }
+    /**
+     * Results page with a skeleton loader:
+     *  1) first hit → the list page opens at once with placeholder cards (flight.loading);
+     *  2) that page runs the real search in the background (?_load=1), which renders the
+     *     results page and keeps the HTML for this visitor;
+     *  3) the page then reloads and gets the finished results instantly.
+     */
     public function search($origin, $destination, $trip, $flight_type, $departure_date, $return_date = null, $adult = null, $child = null, $infant = null)
+    {
+        $args = func_get_args();
+        $key  = 'flight_results_' . sha1(session()->getId() . '|' . request()->fullUrlWithoutQuery(['_load']));
+
+        if (request()->boolean('_load')) {
+            try {
+                $response = $this->runSearch(...$args);
+                $html = $response instanceof \Illuminate\Contracts\View\View ? $response->render() : (string) $response;
+            } catch (\Throwable $e) {
+                $html = $this->show_error('general', ['error_details' => 'An unexpected error occurred. Please try again.'])->render();
+            }
+            \Illuminate\Support\Facades\Cache::store('file')->put($key, $html, now()->addMinutes(10));
+            return response()->json(['ready' => true]);
+        }
+
+        if (($html = \Illuminate\Support\Facades\Cache::store('file')->pull($key)) !== null) {
+            return response($html);
+        }
+
+        $isRound = $trip === 'round';
+        return view('flight.loading', [
+            'origin'      => strtoupper($origin),
+            'destination' => strtoupper($destination),
+            'isRound'     => $isRound,
+            'departure'   => $departure_date,
+            'returnDate'  => $isRound ? $return_date : null,
+        ]);
+    }
+
+    /** The actual supplier search + results page (used by search()). */
+    protected function runSearch($origin, $destination, $trip, $flight_type, $departure_date, $return_date = null, $adult = null, $child = null, $infant = null)
     {
         try {
             // For oneway trips, adjust parameters
@@ -134,7 +172,7 @@ class FlightsController extends Controller
                 ];
 
 
-                $endpoint = url('/')."/api/".strtolower($api_cred->company_name)."/flight_search";
+                $endpoint = url('/')."/api/".$api_cred->apiSlug()."/flight_search";
 
                 $response_data = $this->call_api_curl($endpoint, $payload);
 
@@ -557,6 +595,7 @@ private function toYmdFormat($date)
         $price          = decrypt($request->input('price'));
         $partnerName    = decrypt($request->input('partner_name'));
         $payment        = $request->input('accept_payment');
+        $reserve        = $request->boolean('reserve') && FlightBooking::supportsReserve($partnerName); // "Reserve" (AQC only): PNR now, pay later
 
         $get_traveller = session('flight_search');
 
@@ -633,6 +672,7 @@ private function toYmdFormat($date)
                 'passport_issuance_day'   => $request->input("children_passport_issuance_day_$i"),
                 'passport_issuance_month' => $request->input("children_passport_issuance_month_$i"),
                 'passport_issuance_year'  => $request->input("children_passport_issuance_year_$i"),
+                'nationality'             => $request->input("children_nationality_$i") ?: $request->input("nchildren_ationality_$i"),
             ];
         }
 
@@ -678,7 +718,7 @@ private function toYmdFormat($date)
         // which currencies happened to be involved, not actual affordability.
         $agentWallet = null;
         $walletDebitAmount = null;
-        if ($payment === 'agent_wallet') {
+        if ($payment === 'agent_wallet' && !$reserve) {
             if (!$agentId) {
                 return back()->withInput()->with('error', 'Wallet payment is only available for agents.');
             }
@@ -730,7 +770,7 @@ private function toYmdFormat($date)
         // =====================
         if ($booking) {
             // Debit agent wallet if selected
-            if ($payment === 'agent_wallet' && $agentId) {
+            if ($payment === 'agent_wallet' && $agentId && !$reserve) {
                 $agentWallet = $agentWallet ?? AgentWallet::where('agent_id', $agentId)->first();
                 $agentWallet->debit(
                     amount:      $walletDebitAmount ?? (float) str_replace(',', '', $price),
@@ -784,6 +824,12 @@ private function toYmdFormat($date)
                 \Log::error('Invoice email failed on booking creation', [
                     'error' => $e->getMessage()
                 ]);
+            }
+
+            if ($reserve) {
+                // create the PNR now (skeleton page → supplier booking → invoice), no payment
+                session(['flight_reserve_' . $booking->booking_code_ref => true]);
+                return redirect()->route('flight.reserve', ['booking_ref' => $booking->booking_code_ref]);
             }
 
             return redirect($invoice_url);
@@ -1018,59 +1064,179 @@ private function toYmdFormat($date)
      */
     public function payment_success()
     {
-        $bookingKey = Session::get('bookingkey');
-
-        if(!empty($bookingKey)){
-            $booking = FlightBooking::where('booking_code_ref', request()->get('token'))->first();
-
-            $api_cred = TravelPartner::where('status', 'active')->where("company_name",$booking->booking_supplier_name)->first();
-
-
-            // Development mode on the supplier → test API, off → live API
-            $env = $api_cred->apiEnv();
-
-            $params = [
-                'api_credential_1'=> $api_cred->api_credential_1,
-                'api_credential_2'=> $api_cred->api_credential_2,
-                'api_credential_3'=> $api_cred->api_credential_3,
-                'api_credential_4'=> '',
-                'api_credential_5'=> '',
-                'api_credential_6'=> '',
-                'env' => $env,
-                'booking_data' => $booking->booking_data,
-                'guest' => $booking->booking_guest,
-                'user_data' => $booking->booking_user_data,
-            ];
-
-        // Define actual API endpoint
-        $endpoint = url('/') . "/api/".$booking->booking_supplier_name."/booking";
-
-        try {
-            $response = Http::withHeaders([
-                'Accept' => 'application/json',
-            ])->post($endpoint, $params);
-
-            $rep = $response->json();
-
-            $params = [
-                "booking_status_flag" => "confirmed",
-                "booking_payment_state" => "paid",
-                "booking_payment_gateway" => request()->get('gateway'),
-                "booking_air_pnr" => $rep['data'][0]['Prn'],
-                "booking_response_json" => $rep['data'][0]['response'],
-                "booking_response_error" => $rep['data'][0]['response_error'],
-            ];
-            FlightBooking::where('booking_code_ref', request()->get('token'))->update($params);
-            $invoice_url = route('flight.invoice', ['booking_ref' =>  request()->get('token')]);
-            return redirect($invoice_url);
-        } catch (\Exception $e) {
-            dd($e->getMessage());
-        }
-        }else{
+        if (empty(Session::get('bookingkey'))) {
             return abort(404, 'Booking not found');
         }
+        $booking = FlightBooking::where('booking_code_ref', request()->get('token'))->first();
+        if (!$booking) {
+            abort(404, 'Booking not found');
+        }
 
+        return $this->confirmWithSupplier($booking, false, request()->get('gateway'));
     }
 
+    /**
+     * "Reserve" on the booking page: create the PNR with the airline now, without payment.
+     * The booking stays pending + unpaid; the customer can pay later from the invoice.
+     */
+    public function reserve($booking_ref)
+    {
+        $booking = FlightBooking::where('booking_code_ref', $booking_ref)->first();
+        // only the visitor who just made this booking can trigger its reservation
+        if (!$booking || !session('flight_reserve_' . $booking_ref)) {
+            abort(404, 'Booking not found');
+        }
+
+        return $this->confirmWithSupplier($booking, true);
+    }
+
+    /**
+     * Book the PNR with the supplier — after payment ($reserve = false) or as a reservation ($reserve = true).
+     * First request shows the invoice skeleton (flight.confirming); the page calls back with ?_load=1,
+     * which books with the supplier and answers with the invoice URL. Never books the same reference twice.
+     */
+    protected function confirmWithSupplier(FlightBooking $booking, bool $reserve, ?string $gateway = null)
+    {
+        $token      = $booking->booking_code_ref;
+        $invoiceUrl = route('flight.invoice', ['booking_ref' => $token]);
+        $isLoad     = request()->boolean('_load');
+        $paid       = !$reserve ? array_filter(['booking_payment_state' => 'paid', 'booking_payment_gateway' => $gateway]) : [];
+        $done       = fn () => $isLoad ? response()->json(['redirect' => $invoiceUrl]) : redirect($invoiceUrl);
+
+        $api_cred = $this->flightSupplierFor($booking);
+        $canTicket = $api_cred && $this->supplierCanIssueTicket($api_cred);
+        $needsPnr = empty($booking->booking_air_pnr);
+        $needsTicket = !$reserve && $canTicket && empty($booking->booking_ticket_numbers);
+
+        // Nothing left to do with the supplier (refresh / second request) → never book or ticket twice
+        if (!$needsPnr && !$needsTicket) {
+            if ($paid && $booking->booking_payment_state !== 'paid') {
+                $booking->update($paid + ['booking_status_flag' => 'confirmed']);
+            }
+            return $done();
+        }
+
+        if (!$isLoad) {
+            return view('flight.confirming', ['booking' => $booking, 'reserve' => $reserve, 'ticketing' => !$needsPnr]);
+        }
+
+        // One supplier call at a time per reference
+        $lock = \Illuminate\Support\Facades\Cache::store('file')->lock('flight_book_' . $token, 240);
+        if (!$lock->block(230)) {
+            return response()->json(['redirect' => $invoiceUrl]);
+        }
+
+        try {
+            $booking->refresh();
+            if (!$api_cred) {
+                $booking->update(['booking_response_error' => 'Flight supplier "' . $booking->booking_supplier_name . '" is not active.'] + $paid);
+                return response()->json(['redirect' => $invoiceUrl]);
+            }
+
+            // 1) PNR (order) with the supplier
+            if (empty($booking->booking_air_pnr)) {
+                $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(150)
+                    ->post(url('/') . '/api/' . $api_cred->apiSlug() . '/booking', $this->supplierCredentials($api_cred) + [
+                        'booking_data' => $booking->booking_data,
+                        'guest'        => $booking->booking_guest,
+                        'user_data'    => $booking->booking_user_data,
+                    ])->json();
+                $row = $rep['data'][0] ?? [];
+                $booking->update([
+                    'booking_air_pnr'        => $row['Prn'] ?? null,
+                    'booking_order_id'       => $row['order_id'] ?? ($row['response']['data']['id'] ?? null),
+                    'booking_response_json'  => $row['response'] ?? null,
+                    'booking_response_error' => $row['response_error'] ?? ($rep['message'] ?? null),
+                ]);
+            }
+
+            if (!$reserve) {
+                $booking->update($paid);
+                // 2) Payment taken → issue the ticket(s) for the PNR
+                if ($canTicket && !empty($booking->booking_air_pnr) && empty($booking->booking_ticket_numbers)) {
+                    $this->issueTickets($booking, $api_cred);
+                } elseif (!$canTicket && !empty($booking->booking_air_pnr)) {
+                    $booking->update(['booking_status_flag' => 'confirmed']); // supplier without a ticketing call
+                }
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Flight supplier booking/ticketing failed', ['ref' => $token, 'reserve' => $reserve, 'error' => $e->getMessage()]);
+            $booking->update(['booking_response_error' => $e->getMessage()] + $paid);
+        } finally {
+            $lock->release();
+        }
+
+        return response()->json(['redirect' => $invoiceUrl]);
+    }
+
+    /** Active supplier row for a booking ("amadeus_quick_connect" also matches "amadeus_quick_connect_(AQC)"). */
+    protected function flightSupplierFor(FlightBooking $booking): ?TravelPartner
+    {
+        $name = strtolower((string) $booking->booking_supplier_name);
+        return TravelPartner::where('status', 'active')->where('supplier_type', 'flight')->get()
+            ->first(fn ($p) => strtolower($p->company_name) === $name || $p->apiSlug() === $name);
+    }
+
+    protected function supplierCredentials(TravelPartner $api_cred): array
+    {
+        return [
+            'api_credential_1' => $api_cred->api_credential_1,
+            'api_credential_2' => $api_cred->api_credential_2,
+            'api_credential_3' => $api_cred->api_credential_3,
+            'api_credential_4' => '',
+            'api_credential_5' => '',
+            'api_credential_6' => '',
+            'env'              => $api_cred->apiEnv(), // development mode → test API, off → live API
+        ];
+    }
+
+    /** Suppliers whose API has a ticket issuance endpoint (api/{supplier}/issue_ticket). */
+    protected function supplierCanIssueTicket(TravelPartner $api_cred): bool
+    {
+        $uri = 'api/' . $api_cred->apiSlug() . '/issue_ticket';
+        return collect(\Illuminate\Support\Facades\Route::getRoutes()->getRoutes())->contains(fn ($r) => $r->uri() === $uri);
+    }
+
+    /**
+     * Issue ticket(s) for the booking's order and save the response + ticket number per traveller.
+     * Marks the booking confirmed once tickets are issued.
+     */
+    protected function issueTickets(FlightBooking $booking, TravelPartner $api_cred): void
+    {
+        $orderId = $booking->booking_order_id ?: ($booking->booking_response_json['data']['id'] ?? null);
+        if (!$orderId) {
+            $booking->update(['booking_response_error' => 'Ticket not issued: the supplier order id is missing.']);
+            return;
+        }
+
+        $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(150)
+            ->post(url('/') . '/api/' . $api_cred->apiSlug() . '/issue_ticket', $this->supplierCredentials($api_cred) + ['order_id' => $orderId])
+            ->json() ?? [];
+
+        $order   = $rep['data']['data'] ?? $rep['data'] ?? [];
+        $names   = collect($order['travelers'] ?? [])->mapWithKeys(fn ($t) => [
+            (string) ($t['id'] ?? '') => trim(($t['name']['firstName'] ?? '') . ' ' . ($t['name']['lastName'] ?? '')),
+        ]);
+        $tickets = collect($order['tickets'] ?? [])
+            ->filter(fn ($t) => !empty($t['documentNumber']))
+            ->map(fn ($t) => [
+                'traveler_id' => (string) ($t['travelerId'] ?? ''),
+                'name'        => $names[(string) ($t['travelerId'] ?? '')] ?? null,
+                'ticket'      => $t['documentNumber'],
+                'type'        => $t['documentType'] ?? 'ETICKET',
+                'status'      => $t['documentStatus'] ?? null,
+            ])->values()->all();
+
+        $ok = ($rep['success'] ?? false) && $tickets;
+        $booking->update([
+            'booking_order_id'        => $orderId,
+            'booking_ticket_response' => $rep,
+            'booking_ticket_numbers'  => $tickets ?: null,
+            'booking_ticketed_at'     => $ok ? now() : null,
+            'booking_status_flag'     => $ok ? 'confirmed' : $booking->booking_status_flag,
+            'booking_response_error'  => $ok ? '' : ('Ticket issuance failed: ' . ($rep['message'] ?? 'no ticket returned')
+                . (isset($rep['data']['errors'][0]) ? ' — ' . trim(($rep['data']['errors'][0]['title'] ?? '') . ' ' . ($rep['data']['errors'][0]['detail'] ?? '')) : '')),
+        ]);
+    }
 
 }

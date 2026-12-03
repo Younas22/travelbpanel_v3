@@ -9,6 +9,123 @@
         : [];
 @endphp
 
+{{-- Demo Environment Notice: opens automatically on the demo site (and locally for testing), once per browser session --}}
+@if($isDemoSite || app()->isLocal())
+<div id="demoNotice" class="demo-notice" role="dialog" aria-modal="true" aria-labelledby="demoNoticeTitle" hidden>
+    <div class="demo-notice-overlay" data-demo-notice-close></div>
+    <div class="demo-notice-panel">
+        <div class="demo-notice-top">
+            <img src="{{ getSettingImage('business_logo', 'branding') }}" alt="TravelBookingPanel" class="demo-notice-logo">
+        </div>
+
+        <div class="demo-notice-body">
+            <div class="demo-notice-banner">
+                <span class="demo-notice-icon is-plain"><i class="fas fa-circle-info"></i></span>
+                <div class="demo-notice-text">
+                    <h2 id="demoNoticeTitle">Important Notice: Demo Environment</h2>
+                    <p>Welcome to the TravelBookingPanel demo! This environment allows you to explore the platform, test its features and experience the booking workflow.</p>
+                </div>
+                <svg class="demo-notice-plane" viewBox="0 0 320 110" aria-hidden="true">
+                    <path d="M14 96c0-9 7-15 15-15 3-8 11-13 19-11 5-5 15-5 20 1 8 0 13 6 13 13v12H14z" fill="#e5e7eb"/>
+                    <path d="M252 98c0-8 6-13 13-13 3-7 10-11 17-9 5-4 13-4 17 1 7 0 11 5 11 11v10h-58z" fill="#e5e7eb"/>
+                    <path d="M92 70l170-46c14-4 27 0 30 7 2 7-6 15-20 19L120 92z" fill="#f9fafb" stroke="#9ca3af" stroke-width="2"/>
+                    <path d="M150 58l-48-34h-18l38 44zM176 80l-20 30h18l40-38z" fill="#6b7280"/>
+                    <path d="M98 72l-26-30H58l20 40z" fill="#6b7280"/>
+                    <path d="M160 64h90" stroke="#9ca3af" stroke-width="3" stroke-dasharray="3 5"/>
+                </svg>
+            </div>
+
+            <div class="demo-notice-item">
+                <span class="demo-notice-icon"><i class="fas fa-flask"></i></span>
+                <div class="demo-notice-text">
+                    <h3>Demo Testing – No Real Bookings or Payments</h3>
+                    <p>All transactions performed on this demo are for testing purposes only. No actual payments will be processed, flight tickets will be issued, or hotel reservations will be confirmed.</p>
+                </div>
+            </div>
+
+            <div class="demo-notice-item">
+                <span class="demo-notice-icon"><i class="fas fa-coins"></i></span>
+                <div class="demo-notice-text">
+                    <h3>Sample Pricing &amp; Availability</h3>
+                    <p>Flight, hotel, tour and Umrah prices are retrieved from supplier testing environments. Displayed rates, availability and booking information are for demonstration purposes and may differ from actual supplier data.</p>
+                </div>
+            </div>
+
+            <div class="demo-notice-item is-featured">
+                <span class="demo-notice-icon"><i class="fas fa-key"></i></span>
+                <div class="demo-notice-text">
+                    <h3>Connect Your Own API Credentials</h3>
+                    <p>When deploying your own TravelBookingPanel platform, configure your supplier and payment gateway credentials to activate your integrations.</p>
+                    <div class="demo-notice-creds">
+                        <div class="demo-notice-cred">
+                            <i class="fas fa-layer-group"></i>
+                            <div>
+                                <h4>Supplier API Credentials</h4>
+                                <p>Connect providers such as Amadeus, Sabre, Duffel, WebBeds, Hotelbeds and others.</p>
+                                <span class="demo-notice-path">Admin Panel → Suppliers → Edit Supplier → API Credentials</span>
+                            </div>
+                        </div>
+                        <div class="demo-notice-cred">
+                            <i class="far fa-credit-card"></i>
+                            <div>
+                                <h4>Payment Gateway Configuration</h4>
+                                <p>Set up your payment providers, including Stripe, PayPal and other supported gateways.</p>
+                                <span class="demo-notice-path">Admin Panel → Settings → Payment → Edit Gateway</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="demo-notice-item">
+                <span class="demo-notice-icon"><i class="fas fa-database"></i></span>
+                <div class="demo-notice-text">
+                    <h3>Demo Data &amp; System Maintenance</h3>
+                    <p>This demo environment is maintained for evaluation and testing. Bookings, user accounts, configurations and other demo activities may be cleared periodically. Please avoid storing important business or customer information here.</p>
+                </div>
+            </div>
+
+            <div class="demo-notice-item is-help">
+                <span class="demo-notice-icon"><i class="fas fa-headset"></i></span>
+                <div class="demo-notice-text">
+                    <h3>Need Help or Ready for Production?</h3>
+                    <p>For comprehensive documentation, technical support, API integration guides, and assistance with moving to production, visit <a href="https://travelbookingpanel.com/" target="_blank" rel="noopener"><b>travelbookingpanel.com</b></a>.</p>
+                </div>
+                <div class="demo-notice-links">
+                    <a href="https://travelbookingpanel.com/pricing" target="_blank" rel="noopener" class="demo-notice-link"><i class="fas fa-tag"></i> View Pricing</a>
+                    <a href="https://travelbookingpanel.com/" target="_blank" rel="noopener" class="demo-notice-link"><i class="fas fa-arrow-up-right-from-square"></i> Visit Website</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="demo-notice-foot">
+            <button type="button" class="demo-notice-cta" data-demo-notice-close>I Understand, Continue to Demo <i class="fas fa-arrow-right"></i></button>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var box = document.getElementById('demoNotice');
+    if (!box) return;
+    var KEY = 'tbpDemoNoticeSeen';
+    var seen = false;
+    try { seen = sessionStorage.getItem(KEY) === '1'; } catch (e) {}
+    function close() {
+        box.hidden = true;
+        document.body.classList.remove('demo-notice-open');
+        try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+    }
+    box.querySelectorAll('[data-demo-notice-close]').forEach(function (el) { el.addEventListener('click', close); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) close(); });
+    if (!seen) {
+        box.hidden = false;
+        document.body.classList.add('demo-notice-open');
+        box.querySelector('.demo-notice-cta').focus();
+    }
+});
+</script>
+@endif
+
 @if($isDemoSite)
 <!-- Floating Promo Button -->
 <div id="promoFloatButton" class="promo-float-button" style="display: none;">
