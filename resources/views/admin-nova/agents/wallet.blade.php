@@ -3,8 +3,10 @@
 @section('title', 'Agent Wallet — ' . $agent->full_name)
 
 @php
-    // Same display rule as the rest of the agent pages: stored "PKR" wallets show as USD.
-    $walletCurrency = ($wallet?->currency && $wallet->currency !== 'PKR') ? $wallet->currency : 'USD';
+    // Wallet still at its untouched "PKR" default → the default currency (admin/currencies)
+    $walletCurrency = walletCurrency($wallet);
+    // only one active currency: top up in it, no dropdown
+    $onlyCurrency = $currencies->count() === 1 ? $currencies->first()->currency_name : null;
     $money = fn ($v) => $walletCurrency . ' ' . number_format((float) $v, 2);
     $initials = collect(explode(' ', $agent->full_name))->filter()->map(fn ($n) => strtoupper(substr($n, 0, 1)))->take(2)->implode('') ?: '?';
     $statusLabel = ucfirst($agent->approval_status ?? 'unknown');
@@ -80,22 +82,26 @@
             </div>
             <form method="POST" action="{{ route('admin.agents.wallet.credit', $agent) }}" class="tbp-agent-wallet-form" data-guard>
                 @csrf
-                <div class="tbp-agent-wallet-row">
+                <div class="tbp-agent-wallet-row {{ $onlyCurrency ? 'is-single' : '' }}">
                     <label class="tbp-agent-wallet-field">
                         <span>Amount <em>*</em></span>
                         <span class="tbp-agent-wallet-amount">
-                            <b data-currency-prefix>{{ $walletCurrency }}</b>
+                            <b data-currency-prefix>{{ $onlyCurrency ?? old('currency', $walletCurrency) }}</b>
                             <input type="number" name="amount" min="1" step="0.01" placeholder="0.00" value="{{ old('amount') }}" required>
                         </span>
                     </label>
-                    <label class="tbp-agent-wallet-field">
-                        <span>Currency</span>
-                        <select name="currency" required data-currency-select>
-                            @foreach($currencies as $c)
-                                <option value="{{ $c->currency_name }}" {{ old('currency', $walletCurrency) === $c->currency_name ? 'selected' : '' }}>{{ $c->currency_name }}</option>
-                            @endforeach
-                        </select>
-                    </label>
+                    @if($onlyCurrency)
+                        <input type="hidden" name="currency" value="{{ $onlyCurrency }}">
+                    @else
+                        <label class="tbp-agent-wallet-field">
+                            <span>Currency</span>
+                            <select name="currency" required data-currency-select>
+                                @foreach($currencies as $c)
+                                    <option value="{{ $c->currency_name }}" {{ old('currency', $walletCurrency) === $c->currency_name ? 'selected' : '' }}>{{ $c->currency_name }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                    @endif
                 </div>
                 <label class="tbp-agent-wallet-field">
                     <span>Payment Method <em>*</em></span>

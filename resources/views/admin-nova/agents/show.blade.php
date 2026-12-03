@@ -6,7 +6,7 @@
 @php
     $wallet = $agent->wallet;
     // Same display rule as the wallet page: stored "PKR" wallets show as USD.
-    $walletCurrency = ($wallet?->currency && $wallet->currency !== 'PKR') ? $wallet->currency : 'USD';
+    $walletCurrency = walletCurrency($wallet);
     $money = fn ($v) => $walletCurrency . ' ' . number_format((float) $v, 2);
     $isFixed = $agent->commission_type === 'fixed';
     $commission = $isFixed ? $money($agent->commission_rate ?? 0) : rtrim(rtrim(number_format((float) ($agent->commission_rate ?? 0), 2), '0'), '.') . '%';

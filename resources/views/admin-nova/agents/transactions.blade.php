@@ -4,7 +4,7 @@
 
 @section('content')
 @php
-    $walletCurrency = ($wallet?->currency && $wallet->currency !== 'PKR') ? $wallet->currency : 'USD';
+    $walletCurrency = walletCurrency($wallet);
     $money = fn ($v, $cur = null) => ($cur && $cur !== 'PKR' ? $cur : $walletCurrency) . ' ' . number_format((float) $v, 2);
 @endphp
 <div class="tbp-wallet-transactions-page">

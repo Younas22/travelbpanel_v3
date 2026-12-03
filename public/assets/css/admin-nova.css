@@ -3879,6 +3879,7 @@ a.tbp-agent-wallet-summary-card:hover { border-color: var(--aw-blue); color: var
 .tbp-agent-wallet-round-icon.is-red { background: var(--aw-red); box-shadow: 0 6px 14px -6px rgba(239,68,68,.6); }
 .tbp-agent-wallet-form { display: flex; flex-direction: column; gap: 16px; }
 .tbp-agent-wallet-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
+.tbp-agent-wallet-row.is-single { grid-template-columns: minmax(0, 1fr); }
 .tbp-agent-wallet-field { display: flex; flex-direction: column; gap: 8px; margin: 0; min-width: 0; }
 .tbp-agent-wallet-field > span:first-child { font-size: 0.875rem; font-weight: 500; }
 .tbp-agent-wallet-field em { color: var(--aw-red); font-style: normal; }

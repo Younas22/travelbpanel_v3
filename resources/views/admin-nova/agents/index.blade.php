@@ -146,7 +146,7 @@
                             $initials = collect(explode(' ', $agent->full_name))->filter()->map(fn ($n) => strtoupper(substr($n, 0, 1)))->take(2)->implode('') ?: '?';
                             [$avBg, $avFg] = $avatarPalette[crc32($agent->full_name . $agent->id) % count($avatarPalette)];
                             $status = $agent->approval_status;
-                            $walletCur = $agent->wallet ? (($agent->wallet->currency && $agent->wallet->currency !== 'PKR') ? $agent->wallet->currency : 'USD') : null;
+                            $walletCur = $agent->wallet ? walletCurrency($agent->wallet) : null;
                         @endphp
                         <tr class="tbp-agents-row">
                             <td class="tbp-agents-check-col"><input type="checkbox" class="tbp-agents-check" value="{{ $agent->id }}" aria-label="Select {{ $agent->full_name }}"></td>

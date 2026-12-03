@@ -134,7 +134,7 @@ class AgentController extends Controller
                 fputcsv($out, [
                     $a->agent_code, $a->full_name, $a->email, $a->phone, $a->company_name, $a->approval_status,
                     // Same currency display rule as the agents list (stored "PKR" is shown as USD).
-                    $a->wallet->balance ?? '', $a->wallet ? (($a->wallet->currency && $a->wallet->currency !== 'PKR') ? $a->wallet->currency : 'USD') : '',
+                    $a->wallet->balance ?? '', $a->wallet ? walletCurrency($a->wallet) : '',
                     $a->commission_rate ?? 0, $a->created_at?->format('Y-m-d'),
                 ]);
             }

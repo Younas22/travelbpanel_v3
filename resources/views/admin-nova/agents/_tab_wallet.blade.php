@@ -3,8 +3,9 @@
      Shared by show.blade.php's Wallet tab and the standalone wallet.blade.php page. --}}
 
 @php
-    $walletCurrency = ($wallet?->currency && $wallet->currency !== 'PKR') ? $wallet->currency : 'USD';
+    $walletCurrency = walletCurrency($wallet);
     $currencies = $currencies ?? allCurrencies();
+    $onlyCurrency = $currencies->count() === 1 ? $currencies->first()->currency_name : null;
 @endphp
 
 {{-- ===== BALANCE STATS ===== --}}
@@ -53,14 +54,18 @@
                 <label class="ag-label">Amount</label>
                 <input type="number" name="amount" class="ag-input" min="1" step="1" required>
             </div>
-            <div class="mb-3">
-                <label class="ag-label">Currency</label>
-                <select name="currency" class="ag-input" required>
-                    @foreach($currencies as $c)
-                        <option value="{{ $c->currency_name }}" {{ $c->currency_name === $walletCurrency ? 'selected' : '' }}>{{ $c->currency_name }}</option>
-                    @endforeach
-                </select>
-            </div>
+            @if($onlyCurrency)
+                <input type="hidden" name="currency" value="{{ $onlyCurrency }}">
+            @else
+                <div class="mb-3">
+                    <label class="ag-label">Currency</label>
+                    <select name="currency" class="ag-input" required>
+                        @foreach($currencies as $c)
+                            <option value="{{ $c->currency_name }}" {{ $c->currency_name === $walletCurrency ? 'selected' : '' }}>{{ $c->currency_name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
             <div class="mb-3">
                 <label class="ag-label">Payment Method</label>
                 <input type="text" name="payment_method" class="ag-input" placeholder="e.g. Bank Transfer, Cash">

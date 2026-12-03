@@ -24,6 +24,22 @@ if (!function_exists('defaultCurrency')) {
     }
 }
 
+if (!function_exists('walletCurrency')) {
+    /**
+     * Currency an agent wallet is shown and topped up in. A wallet still at
+     * the column's untouched "PKR" default (no currency ever chosen) uses the
+     * default currency from admin/currencies.
+     */
+    function walletCurrency($wallet = null): string
+    {
+        if ($wallet && $wallet->currency && $wallet->currency !== 'PKR') {
+            return $wallet->currency;
+        }
+
+        return optional(defaultCurrency())->currency_name ?? 'USD';
+    }
+}
+
 if (!function_exists('activeCurrency')) {
     function activeCurrency() {
         $name = session('currency');
