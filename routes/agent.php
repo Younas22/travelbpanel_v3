@@ -25,7 +25,8 @@ use App\Http\Controllers\Agent\ThemeSettingController;
 Route::prefix('agent')->name('agent.')->group(function () {
 
     Route::post('/login',   [AuthController::class, 'login'])->name('login.submit');
-    Route::post('/logout',  [AuthController::class, 'logout'])->name('logout');
+    // GET too: a stale tab / back button / expired session lands here instead of a 405
+    Route::match(['get', 'post'], '/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register',[AuthController::class, 'register'])->name('register.submit');
 

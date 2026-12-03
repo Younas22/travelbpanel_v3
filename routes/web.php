@@ -66,7 +66,8 @@ Route::post('/track-ticket/{ticket:ticket_number}/reply',  [TicketLookupControll
 Route::prefix('user')->name('user.')->group(function () {
     Route::get('/register',  [UserAuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [UserAuthController::class, 'register'])->name('register.submit');
-    Route::post('/logout',   [UserAuthController::class, 'logout'])->name('logout');
+    // GET too: a stale tab / back button / expired session lands here instead of a 405
+    Route::match(['get', 'post'], '/logout', [UserAuthController::class, 'logout'])->name('logout');
 
     // Protected user routes
     Route::middleware('user')->group(function () {

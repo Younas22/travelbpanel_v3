@@ -27,6 +27,14 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\B2BGateMiddleware::class,
         ]);
 
+        // Logging out must work even after the page's CSRF token expired
+        // (tab left open, session timed out) — otherwise it ends in 419 / 405.
+        $middleware->validateCsrfTokens(except: [
+            'admin/logout',
+            'agent/logout',
+            'user/logout',
+        ]);
+
         $middleware->alias([
             'admin'            => \App\Http\Middleware\AdminMiddleware::class,
             'agent'            => \App\Http\Middleware\AgentMiddleware::class,

@@ -491,7 +491,8 @@ Route::prefix('modules')->name('admin.modules.')->group(function () {
     });
 
     // Logout
-    Route::post('/logout', [AuthController::class, 'logout'])->name('admin.logout');
+    // GET too: a stale tab / back button / expired session lands here instead of a 405
+    Route::match(['get', 'post'], '/logout', [AuthController::class, 'logout'])->name('admin.logout');
 
     // ─── Agent Management ─────────────────────────────────────────────────────
     Route::prefix('agents')->name('admin.agents.')->group(function () {
