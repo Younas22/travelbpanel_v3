@@ -326,6 +326,74 @@ class FlightBooking extends Model
         return str_contains(preg_replace('/[^a-z]/', '', strtolower((string) $supplier)), 'amadeusquickconnect');
     }
 
+    /**
+     * AQC: last moment the ticket can be issued at this fare (= price guarantee).
+     * Order's ticketingAgreement dateTime first, else the offer's lastTicketingDate.
+     */
+    public function ticketTimeLimit(): ?\Carbon\Carbon
+    {
+        if (!self::supportsReserve($this->booking_supplier_name)) {
+            return null;
+        }
+        $dec = function ($v) { while (is_string($v)) { $v = json_decode($v, true); } return is_array($v) ? $v : []; };
+        $order = $dec($this->booking_response_json)['data'] ?? [];
+        $offer = $dec($this->booking_data);
+        $value = $order['ticketingAgreement']['dateTime']
+            ?? $order['flightOffers'][0]['lastTicketingDateTime']
+            ?? $order['flightOffers'][0]['lastTicketingDate']
+            ?? $offer['lastTicketingDateTime']
+            ?? $offer['lastTicketingDate']
+            ?? null;
+        try {
+            if (!$value) return null;
+            $dt = \Carbon\Carbon::parse($value);
+            return preg_match('/T\d{2}:\d{2}/', (string) $value) ? $dt : $dt->endOfDay();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * "31 Dec 2026, 23:59". The airline time when the API sends one; a date-only
+     * lastTicketingDate runs to the end of that day.
+     */
+    public static function limitText($value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+        $dt = $value instanceof \Carbon\Carbon ? $value : \Carbon\Carbon::parse($value);
+        $hasTime = is_string($value) ? (bool) preg_match('/T\d{2}:\d{2}/', $value) : $dt->format('H:i:s') !== '00:00:00';
+        return $hasTime ? $dt->format('d M Y, H:i') : $dt->format('d M Y') . ', 23:59';
+    }
+
+    /**
+     * AQC values exactly as the API returned them (no formatting):
+     * price_until = offer lastTicketingDate(Time); ticket_limit = order ticketingAgreement dateTime / lastTicketingDate(Time).
+     */
+    public function aqcLimits(): array
+    {
+        if (!self::supportsReserve($this->booking_supplier_name)) {
+            return ['price_until' => null, 'ticket_limit' => null];
+        }
+        $dec = function ($v) { while (is_string($v)) { $v = json_decode($v, true); } return is_array($v) ? $v : []; };
+        $order = $dec($this->booking_response_json)['data'] ?? [];
+        $offer = $dec($this->booking_data);
+        $oOffer = $order['flightOffers'][0] ?? [];
+        return [
+            'price_until'  => $offer['lastTicketingDateTime'] ?? $offer['lastTicketingDate'] ?? $oOffer['lastTicketingDateTime'] ?? $oOffer['lastTicketingDate'] ?? null,
+            'ticket_limit' => $order['ticketingAgreement']['dateTime'] ?? $oOffer['lastTicketingDateTime'] ?? $oOffer['lastTicketingDate'] ?? null,
+        ];
+    }
+
+    /** AQC reservation cancelled through the cancel API (invoice or admin). */
+    public function isReservationCancelled(): bool
+    {
+        $r = $this->booking_ticket_response;
+        while (is_string($r)) { $r = json_decode($r, true); }
+        return $this->booking_status_flag === 'cancelled' && is_array($r) && !empty($r['cancel']);
+    }
+
     public function isReserved(): bool
     {
         return self::supportsReserve($this->booking_supplier_name)

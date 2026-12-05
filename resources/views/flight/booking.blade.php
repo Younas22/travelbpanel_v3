@@ -353,6 +353,14 @@
                     @endif
                 </div>
                 <small class="hb-error" data-error-for="accept_payment"></small>
+                @php
+                    $__aqcPrice = \App\Models\FlightBooking::supportsReserve($first->supplier ?? '')
+                        ? ($booking_data['lastTicketingDateTime'] ?? $booking_data['lastTicketingDate'] ?? null) : null;
+                @endphp
+                @if($__aqcPrice)
+                    <p class="inv-guarantee"><i class="fas fa-shield-halved"></i> <span>Price guaranteed until: <b dir="ltr">{{ $__aqcPrice }}</b></span></p>
+                    <p class="inv-guarantee is-limit"><i class="far fa-clock"></i> <span>Ticket time limit: <b dir="ltr">{{ $__aqcPrice }}</b></span></p>
+                @endif
 
                 <div class="hb-pay-summary">
                     <div><small>{{ t('hotelbooking.selected_method') }}</small><b id="fbSelectedMethod" data-selected-method>{{ $isAgent ? 'Agent Wallet' : ucfirst(str_replace('_', ' ', optional($payment->first())->name ?? '—')) }}</b></div>
@@ -361,7 +369,7 @@
                 <p class="hb-secure-note"><i class="fas fa-shield-halved"></i> {{ t('hotelbooking.pay_secure_note') }}</p>
                 @php $aqc = \App\Models\FlightBooking::supportsReserve($first->supplier ?? ''); @endphp
                 @if($aqc)
-                <p class="hb-secure-note fb-reserve-note"><i class="far fa-calendar-check"></i> <b>Reserve</b> creates your booking (PNR) with the airline now — you can pay later from your invoice.</p>
+                <p class="hb-secure-note fb-reserve-note"><i class="far fa-calendar-check"></i> <b>Reservation Only</b> creates your booking (PNR) with the airline now — you can pay later from your invoice.</p>
                 @endif
 
                 <div class="hb-actions">
@@ -369,10 +377,10 @@
                     <div class="fb-pay-btns">
                     @if($aqc)
                     <button type="submit" class="fb-reserve-btn" id="fbReserve" title="Create the PNR now and pay later">
-                        <i class="far fa-calendar-check"></i> <span>Reserve</span>
+                        <i class="far fa-calendar-check"></i> <span>Reservation Only</span>
                     </button>
                     <button type="submit" class="td-book-btn hb-next" id="fbConfirm" data-confirm>
-                        <i class="fas fa-ticket"></i> <span>Issue Ticket</span>
+                        <i class="fas fa-lock"></i> <span>Pay / Order</span>
                     </button>
                     @else
                     <button type="submit" class="td-book-btn hb-next" id="fbConfirm" data-confirm>
@@ -482,7 +490,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var pay = document.getElementById('fbConfirm');
             if (pay) { pay.classList.remove('is-loading'); pay.querySelector('span').textContent = @json(t('flightbooking.pay_now')); }
         });
-        window.addEventListener('pageshow', function () { reserveBtn.disabled = false; reserveBtn.querySelector('span').textContent = 'Reserve'; });
+        window.addEventListener('pageshow', function () { reserveBtn.disabled = false; reserveBtn.querySelector('span').textContent = 'Reservation Only'; });
     }
 
     // Development: fill all fields with dummy data

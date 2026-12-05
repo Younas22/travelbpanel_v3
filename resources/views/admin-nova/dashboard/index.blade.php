@@ -389,7 +389,8 @@
                                 <span class="tbp-dashboard-status {{ $payCls }}">{{ ucfirst($booking->booking_payment_state) }}</span>
                                 @if($booking->booking_type === 'flight')
                                     @if(!empty($booking->booking_ticket_numbers))<span class="tbp-dashboard-status is-success"><i class="bi bi-ticket-perforated"></i> Ticketed</span>
-                                    @elseif($booking->isReserved())<span class="tbp-dashboard-status is-info"><i class="bi bi-calendar-check"></i> Reserved</span>@endif
+                                    @elseif($booking->isReserved())<span class="tbp-dashboard-status is-info"><i class="bi bi-calendar-check"></i> Reserved</span>
+                                    @elseif($booking->isReservationCancelled())<span class="tbp-dashboard-status is-danger"><i class="bi bi-x-circle"></i> Reservation Cancelled</span>@endif
                                     @if($booking->booking_air_pnr)<small class="tbp-dashboard-muted" style="display:block">PNR <b>{{ $booking->booking_air_pnr }}</b></small>@endif
                                 @endif
                             </td>

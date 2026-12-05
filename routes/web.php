@@ -162,6 +162,7 @@ Route::post('/flight_booking', [FlightsController::class, 'flight_booking'])->na
 Route::post('/flights/booking', [FlightsController::class, 'booking'])->name('flights.booking');
 Route::get('/flight/invoice/{booking_ref}',  [FlightsController::class, 'invoice'])->name('flight.invoice');
 Route::get('/flight/reserve/{booking_ref}', [FlightsController::class, 'reserve'])->name('flight.reserve');
+Route::post('/flight/reservation/cancel/{booking_ref}', [FlightsController::class, 'cancelReservation'])->name('flight.reservation.cancel');
 Route::post('/flight/send-invoice-email/{booking_ref}', [FlightsController::class, 'sendInvoiceEmail'])->name('flight.send-invoice-email');
 Route::get('/payment/flight/{gateway_name}/{booking_ref}',  [FlightsController::class, 'payment'])->name('payment');
 Route::get('flight/payment/success',  [FlightsController::class, 'payment_success'])->name('payment_success');

@@ -884,6 +884,16 @@ class BookingController extends Controller
     }
 
     /**
+ * Cancel a reserved Amadeus Quick Connect booking (supplier cancel API).
+ */
+public function cancelReservation($id)
+{
+    $booking = FlightBooking::findOrFail($id);
+    [$ok, $msg] = app(\App\Http\Controllers\FlightsController::class)->cancelSupplierReservation($booking);
+    return redirect()->route('admin.bookings.edit', ['type' => 'flight', 'id' => $id])->with($ok ? 'success' : 'error', $msg);
+}
+
+/**
      * Update booking status
      */
 public function update(Request $request, $type, $id)

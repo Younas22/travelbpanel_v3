@@ -22483,3 +22483,162 @@ body.view-invoice,
 .inv-full .inv-table {
     table-layout: auto;
 }
+
+/* AQC price guarantee (booking summary + invoice) */
+.inv-guarantee {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 8px 0 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: #ECFDF5;
+    color: #065F46;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.inv-guarantee i {
+    margin-top: 2px;
+    color: #059669;
+}
+
+.fb-guarantee {
+    margin: 0 0 10px;
+}
+
+.inv-guarantee.is-limit {
+    background: #FFFBEB;
+    color: #92400E;
+}
+
+.inv-guarantee.is-limit i {
+    color: #D97706;
+}
+
+.inv-card > .inv-guarantee:first-child {
+    margin-top: 0;
+}
+
+/* AQC reservation: cancel button + success notice */
+.inv-cancel-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: 38px;
+    margin-top: 8px;
+    border: 1px solid rgba(220, 38, 38, 0.35);
+    border-radius: 9px;
+    background: #FFFFFF;
+    color: #B91C1C;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.inv-cancel-btn:hover {
+    background: #FEF2F2;
+}
+
+.inv-cancel-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.inv-alert.is-success {
+    border-color: rgba(5, 150, 105, 0.25);
+    background: #ECFDF5;
+    color: #065F46;
+}
+
+/* AQC cancel reservation popup */
+.inv-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.inv-modal[hidden] {
+    display: none;
+}
+
+.inv-modal-box {
+    width: 100%;
+    max-width: 400px;
+    padding: 24px 22px 20px;
+    border-radius: 14px;
+    background: #FFFFFF;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    text-align: center;
+}
+
+.inv-modal-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 10px;
+    border-radius: 50%;
+    background: #FEF2F2;
+    color: #DC2626;
+    font-size: 20px;
+}
+
+.inv-modal-box h3 {
+    margin: 0 0 6px;
+    color: #0F172A;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.inv-modal-box p {
+    margin: 0 0 18px;
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.inv-modal-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.inv-modal-btn {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 40px;
+    border: 1px solid #CBD5E1;
+    border-radius: 9px;
+    background: #FFFFFF;
+    color: #0F172A;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.inv-modal-btn.is-danger {
+    border-color: #DC2626;
+    background: #DC2626;
+    color: #FFFFFF;
+}
+
+.inv-modal-btn.is-danger:hover {
+    background: #B91C1C;
+}
+
+.inv-modal-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}

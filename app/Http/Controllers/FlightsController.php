@@ -1170,6 +1170,57 @@ private function toYmdFormat($date)
     }
 
     /** Active supplier row for a booking ("amadeus_quick_connect" also matches "amadeus_quick_connect_(AQC)"). */
+    /**
+     * Cancel a reserved (PNR, unpaid, not ticketed) Amadeus Quick Connect booking:
+     * DELETE the supplier order, then mark the booking cancelled.
+     */
+    public function cancelReservation($booking_ref)
+    {
+        $booking = FlightBooking::where('booking_code_ref', $booking_ref)->first();
+        if (!$booking) {
+            abort(404);
+        }
+        [$ok, $msg] = $this->cancelSupplierReservation($booking);
+        return redirect()->route('flight.invoice', ['booking_ref' => $booking_ref])->with($ok ? 'success' : 'error', $msg);
+    }
+
+    /**
+     * DELETE the AQC order of a reserved booking and mark it cancelled.
+     * Shared by the invoice button and the admin panel. Returns [ok, message].
+     */
+    public function cancelSupplierReservation(FlightBooking $booking): array
+    {
+        if (!$booking->isReserved() || !empty($booking->booking_ticket_numbers)) {
+            return [false, 'Only a reserved booking that is not ticketed can be cancelled.'];
+        }
+        $api_cred = $this->flightSupplierFor($booking);
+        $orderId  = $booking->booking_order_id ?: ($booking->booking_response_json['data']['id'] ?? null);
+        if (!$api_cred || !$orderId) {
+            return [false, 'This reservation cannot be cancelled online. Please contact support.'];
+        }
+
+        try {
+            $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(90)
+                ->post(url('/') . '/api/' . $api_cred->apiSlug() . '/cancel_order', $this->supplierCredentials($api_cred) + ['order_id' => $orderId])
+                ->json() ?? [];
+        } catch (\Throwable $e) {
+            $rep = ['success' => false, 'message' => $e->getMessage()];
+        }
+
+        if (empty($rep['success'])) {
+            $err = $rep['data']['errors'][0]['detail'] ?? $rep['data']['errors'][0]['title'] ?? $rep['message'] ?? 'unknown error';
+            $booking->update(['booking_response_error' => 'Reservation cancel failed: ' . $err]);
+            return [false, 'Cancellation failed: ' . $err];
+        }
+
+        $booking->update([
+            'booking_status_flag'     => 'cancelled',
+            'booking_response_error'  => '',
+            'booking_ticket_response' => ['cancel' => $rep, 'cancelled_at' => now()->toDateTimeString()],
+        ]);
+        return [true, 'Reservation (PNR ' . $booking->booking_air_pnr . ') has been cancelled.'];
+    }
+
     protected function flightSupplierFor(FlightBooking $booking): ?TravelPartner
     {
         $name = strtolower((string) $booking->booking_supplier_name);

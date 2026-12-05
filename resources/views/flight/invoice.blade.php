@@ -51,6 +51,7 @@
     $pnr = $booking->booking_air_pnr;
     // Reserved = PNR created (Reserve button) but not paid yet → "Issue Ticket" pays and tickets it
     $isReserved = $booking->isReserved();
+    $aqcLimits = $booking->aqcLimits();
     $tickets = collect($booking->booking_ticket_numbers ?? []);
     $ticketsByName = $tickets->keyBy(fn ($t) => strtoupper(preg_replace('/\s+/', ' ', trim((string) ($t['name'] ?? '')))));
     $ticketFor = function ($guest, $index) use ($tickets, $ticketsByName) {
@@ -208,6 +209,12 @@
         </div>
     @endif
 
+    @if(session('success'))
+        <div class="inv-alert is-success" data-html2canvas-ignore><i class="fas fa-circle-check"></i><span>{{ session('success') }}</span></div>
+    @elseif(session('error'))
+        <div class="inv-alert" data-html2canvas-ignore><i class="fas fa-triangle-exclamation"></i><span>{{ session('error') }}</span></div>
+    @endif
+
     <div class="inv-layout">
         <div class="inv-main">
             <!-- Trip at a glance -->
@@ -250,6 +257,17 @@
                         </div>
                         <span class="inv-badge {{ $badge($payState) }}">{{ $isPaid ? t('hotelinvoice.paymentReceived') : ($payState === 'refunded' ? t('hotelinvoice.refunded') : t('hotelinvoice.awaitingPayment')) }}</span>
                     </div>
+                </section>
+            @endif
+
+            @if(!$isCancelled && ($aqcLimits['price_until'] || $aqcLimits['ticket_limit']))
+                <section class="inv-card">
+                    @if($aqcLimits['price_until'])
+                        <p class="inv-guarantee"><i class="fas fa-shield-halved"></i> <span>Price guaranteed until: <b dir="ltr">{{ $aqcLimits['price_until'] }}</b></span></p>
+                    @endif
+                    @if($aqcLimits['ticket_limit'])
+                        <p class="inv-guarantee is-limit"><i class="far fa-clock"></i> <span>Ticket time limit: <b dir="ltr">{{ $aqcLimits['ticket_limit'] }}</b></span></p>
+                    @endif
                 </section>
             @endif
 
@@ -306,6 +324,42 @@
                                 @endif
                             </form>
                             @if($isReserved)<p class="inv-secure"><i class="far fa-calendar-check"></i> Pay to issue the e-ticket for PNR <b dir="ltr">{{ $pnr }}</b>.</p>@endif
+                            @if($isReserved)
+                                <form method="post" action="{{ route('flight.reservation.cancel', ['booking_ref' => $booking->booking_code_ref]) }}" id="invCancelForm">
+                                    @csrf
+                                    <button type="button" class="inv-cancel-btn" id="invCancelOpen"><i class="fas fa-ban"></i> <span>Cancel Booking</span></button>
+                                </form>
+                                <div class="inv-modal" id="invCancelModal" hidden role="dialog" aria-modal="true" aria-labelledby="invCancelTitle">
+                                    <div class="inv-modal-box">
+                                        <span class="inv-modal-icon"><i class="fas fa-triangle-exclamation"></i></span>
+                                        <h3 id="invCancelTitle">Cancel this reservation?</h3>
+                                        <p>Your reservation for PNR <b dir="ltr">{{ $pnr }}</b> will be cancelled with the airline. This cannot be undone.</p>
+                                        <div class="inv-modal-actions">
+                                            <button type="button" class="inv-modal-btn" data-close>Keep Booking</button>
+                                            <button type="button" class="inv-modal-btn is-danger" id="invCancelConfirm"><i class="fas fa-ban"></i> <span>Yes, Cancel</span></button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <script>
+                                (function () {
+                                    var modal = document.getElementById('invCancelModal');
+                                    var form = document.getElementById('invCancelForm');
+                                    if (!modal || !form) return;
+                                    document.body.appendChild(modal); // escape the scaled sheet
+                                    var open = function () { modal.hidden = false; document.body.style.overflow = 'hidden'; };
+                                    var close = function () { modal.hidden = true; document.body.style.overflow = ''; };
+                                    document.getElementById('invCancelOpen').addEventListener('click', open);
+                                    modal.addEventListener('click', function (e) { if (e.target === modal || e.target.closest('[data-close]')) close(); });
+                                    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) close(); });
+                                    document.getElementById('invCancelConfirm').addEventListener('click', function () {
+                                        this.disabled = true;
+                                        modal.querySelector('[data-close]').disabled = true;
+                                        this.querySelector('span').textContent = 'Cancelling…';
+                                        form.submit();
+                                    });
+                                })();
+                                </script>
+                            @endif
                             <p class="inv-secure"><i class="fas fa-shield-halved"></i> {{ t('flightinvoice.securePayment') }} · {{ $gatewayName }}</p>
                         @elseif($isPaid)
                             <div class="inv-paid"><i class="fas fa-circle-check"></i> {{ t('hotelinvoice.paymentCompleted') }}</div>

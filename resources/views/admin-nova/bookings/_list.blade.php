@@ -117,7 +117,8 @@
                     @if($type === 'flight')
                         @if($booking->booking_air_pnr)<small>PNR <b>{{ $booking->booking_air_pnr }}</b></small>@endif
                         @if(!empty($booking->booking_ticket_numbers))<small class="tbp-bookings-payment is-paid"><i class="bi bi-ticket-perforated"></i> Ticketed</small>
-                        @elseif(method_exists($booking, 'isReserved') && $booking->isReserved())<small class="tbp-bookings-payment is-unpaid"><i class="bi bi-calendar-check"></i> Reserved</small>@endif
+                        @elseif($booking->isReserved())<small class="tbp-bookings-payment is-unpaid"><i class="bi bi-calendar-check"></i> Reserved</small>
+                        @elseif($booking->isReservationCancelled())<small class="tbp-bookings-payment is-refunded"><i class="bi bi-x-circle"></i> Reservation Cancelled</small>@endif
                     @endif
                 </td>
                 <td class="is-actions">

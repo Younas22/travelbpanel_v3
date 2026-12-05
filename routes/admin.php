@@ -66,6 +66,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
         Route::get('/all', [BookingController::class, 'allBookings'])->name('all');
         Route::get('/cancelled-refunds', [BookingController::class, 'cancelledRefunds'])->name('cancelled-refunds');
         Route::get('/pending-confirmations', [BookingController::class, 'pendingConfirmations'])->name('pending-confirmations');
+        Route::post('/flight/{id}/cancel-reservation', [BookingController::class, 'cancelReservation'])->name('cancel-reservation');
         Route::get('/{type}/{id}/edit', [BookingController::class, 'edit'])->name('edit');
         Route::put('/{type}/{id}', [BookingController::class, 'update'])->name('update');
         Route::delete('/{type}/{id}', [BookingController::class, 'destroy'])->name('destroy');
