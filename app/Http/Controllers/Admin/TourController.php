@@ -76,6 +76,46 @@ class TourController extends Controller
 
     private const MAX_IMAGES = 10;
 
+    /** Fixed Date (existing schedule) or Open Date (daily available) fields. */
+    private function availabilityRules(): array
+    {
+        return [
+            'availability_type'       => 'required|in:fixed,open',
+            'availability_start_date' => 'nullable|date',
+            'availability_end_date'   => 'nullable|date|after_or_equal:availability_start_date',
+            'available_days'          => 'required_if:availability_type,open|array',
+            'available_days.*'        => 'integer|between:1,7',
+            'departure_time'          => 'nullable|array|max:10',
+            'departure_time.*'        => ['nullable', 'regex:/^([01]\\d|2[0-3]):[0-5]\\d$/'],
+            'daily_capacity'          => 'nullable|integer|min:1',
+            'min_participants'        => 'nullable|integer|min:1' . (request('daily_capacity') ? '|lte:daily_capacity' : ''),
+        ];
+    }
+
+    /**
+     * Normalise the availability fields. Switching a tour to Open Date never
+     * clears its fixed schedule (checkin / checkout stay as saved), so it can be
+     * switched back; the open fields are kept as well.
+     */
+    private function applyAvailability(array &$validated): void
+    {
+        if ($validated['availability_type'] === 'open') {
+            $validated['available_days'] = array_values(array_unique(array_map('intval', $validated['available_days'] ?? [])));
+            sort($validated['available_days']);
+            $times = array_values(array_unique(array_filter($validated['departure_time'] ?? [])));
+            sort($times);
+            $validated['departure_time'] = $times ?: null;
+            foreach (['checkin_date', 'checkout_date'] as $k) {
+                if (empty($validated[$k])) unset($validated[$k]);
+            }
+        } else {
+            // fixed: leave the saved open settings alone, only the type changes
+            foreach (['availability_start_date', 'availability_end_date', 'available_days', 'departure_time', 'daily_capacity', 'min_participants'] as $k) {
+                unset($validated[$k]);
+            }
+        }
+    }
+
     /** Location dropdown (Select2): 10 per page, filtered by the typed keyword, more on scroll. */
     public function locations(Request $request)
     {
@@ -171,8 +211,9 @@ class TourController extends Controller
             'loaction'      => 'required|integer|exists:locations,id',
             'leaving_from'  => 'nullable|integer|exists:flights_airports,id',
             'going_to'      => 'nullable|integer|exists:flights_airports,id|different:leaving_from',
-            'checkin_date'  => 'required|date',
-            'checkout_date' => 'required|date|after_or_equal:checkin_date', // same day allowed (1-day tours)
+            // Fixed Date tours need their schedule; Open Date tours keep any old one untouched
+            'checkin_date'  => 'required_if:availability_type,fixed|nullable|date',
+            'checkout_date' => 'required_if:availability_type,fixed|nullable|date|after_or_equal:checkin_date', // same day allowed (1-day tours)
             'days'          => 'nullable|integer|min:0',
             'nights'        => 'nullable|integer|min:0',
             'class'         => 'nullable|string|max:255',
@@ -194,7 +235,9 @@ class TourController extends Controller
             'infants'       => 'required|integer|min:0',
             'images'        => 'nullable|array|max:' . self::MAX_IMAGES,
             'images.*'      => 'image|mimes:jpeg,png,jpg,webp|max:5120', // JPG, PNG, WEBP up to 5 MB
-        ]);
+        ] + $this->availabilityRules());
+
+        $this->applyAvailability($validated);
 
         $validated['inclusions'] = $request->inclusions ?? [];
         $validated['exclusions'] = $request->exclusions ?? [];
@@ -268,8 +311,9 @@ class TourController extends Controller
             'loaction'      => 'required|integer|exists:locations,id',
             'leaving_from'  => 'nullable|integer|exists:flights_airports,id',
             'going_to'      => 'nullable|integer|exists:flights_airports,id|different:leaving_from',
-            'checkin_date'  => 'required|date',
-            'checkout_date' => 'required|date|after_or_equal:checkin_date', // same day allowed (1-day tours)
+            // Fixed Date tours need their schedule; Open Date tours keep any old one untouched
+            'checkin_date'  => 'required_if:availability_type,fixed|nullable|date',
+            'checkout_date' => 'required_if:availability_type,fixed|nullable|date|after_or_equal:checkin_date', // same day allowed (1-day tours)
             'days'          => 'nullable|integer|min:0',
             'nights'        => 'nullable|integer|min:0',
             'class'         => 'nullable|string|max:255',
@@ -291,7 +335,9 @@ class TourController extends Controller
             'infants'       => 'required|integer|min:0',
             'images'        => 'nullable|array|max:' . self::MAX_IMAGES,
             'images.*'      => 'image|mimes:jpeg,png,jpg,webp|max:5120', // JPG, PNG, WEBP up to 5 MB
-        ]);
+        ] + $this->availabilityRules());
+
+        $this->applyAvailability($validated);
 
         $validated['inclusions'] = $request->inclusions ?? [];
         $validated['exclusions'] = $request->exclusions ?? [];

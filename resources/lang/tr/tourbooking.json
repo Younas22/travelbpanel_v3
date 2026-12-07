@@ -30,5 +30,16 @@
     "price_per_person": "Kişi başı fiyat",
     "total_amount": "Toplam Tutar",
     "secure_payment": "Güvenli ve şifreli ödeme",
-    "star_tour": "Yıldızlı Tur"
+    "star_tour": "Yıldızlı Tur",
+    "travel_date": "Travel Date",
+    "departure_time": "Departure Time",
+    "select_travel_date": "Select your travel date",
+    "select_time": "Select time",
+    "seats_left": ":count seats left on this date",
+    "fully_booked": "Fully booked on this date",
+    "daily_available": "Daily Available",
+    "available_days": "Available Days",
+    "every_day": "Every day",
+    "min_participants": "Minimum :count participants",
+    "next_available": "Next available"
 }

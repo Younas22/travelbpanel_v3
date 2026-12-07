@@ -95,10 +95,27 @@
             </div>
         </div>
 
-        {{-- ===== STAY DETAILS ===== --}}
-        <div class="tt-card bg-novacard rounded-2xl border border-novaborder shadow-sm p-4 sm:p-5">
-            <h2 class="text-sm font-semibold text-novatext mb-4">Stay Details</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {{-- ===== TOUR AVAILABILITY: Fixed Date (schedule below) or Open Date (daily available) ===== --}}
+        @php
+            $umfAvail   = old('availability_type', $tour->availability_type ?? 'fixed');
+            $umfDays    = array_map('intval', (array) old('available_days', $tour && $tour->available_days ? $tour->available_days : array_keys(\App\Models\Tour::WEEKDAYS)));
+            $umfTimes   = array_values(array_filter((array) old('departure_time', $tour->departure_time ?? []))) ?: [''];
+        @endphp
+        <div class="tt-card bg-novacard rounded-2xl border border-novaborder shadow-sm p-4 sm:p-5 umf-avail" id="umfAvail">
+            <h2 class="text-sm font-semibold text-novatext mb-4">Tour Availability</h2>
+            <div class="umf-avail-types" role="radiogroup" aria-label="Tour Availability Type">
+                <label class="umf-avail-type">
+                    <input type="radio" name="availability_type" value="fixed" {{ $umfAvail === 'open' ? '' : 'checked' }}>
+                    <span><i class="bi bi-calendar-event"></i> <b>Fixed Date</b><small>Runs on the scheduled dates only</small></span>
+                </label>
+                <label class="umf-avail-type">
+                    <input type="radio" name="availability_type" value="open" {{ $umfAvail === 'open' ? 'checked' : '' }}>
+                    <span><i class="bi bi-calendar-range"></i> <b>Open Date (Daily Available)</b><small>Customers choose their own travel date</small></span>
+                </label>
+            </div>
+            @error('availability_type')<small class="text-danger d-block">{{ $message }}</small>@enderror
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 umf-avail-pane" data-avail-pane="fixed">
                 <div>
                     <label class="umf-label">Check-in Date <span class="umf-required">*</span></label>
                     <input type="date" name="checkin_date" class="umf-input" required value="{{ old('checkin_date', optional($tour->checkin_date ?? null)->format('Y-m-d')) }}">
@@ -107,6 +124,61 @@
                     <label class="umf-label">Check-out Date <span class="umf-required">*</span></label>
                     <input type="date" name="checkout_date" class="umf-input" required value="{{ old('checkout_date', optional($tour->checkout_date ?? null)->format('Y-m-d')) }}">
                 </div>
+            </div>
+
+            <div class="umf-avail-pane" data-avail-pane="open">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="umf-label">Availability Start Date</label>
+                        <input type="date" name="availability_start_date" class="umf-input" value="{{ old('availability_start_date', optional($tour->availability_start_date ?? null)->format('Y-m-d')) }}">
+                        <small class="umf-hint">Leave empty to start from tomorrow.</small>
+                    </div>
+                    <div>
+                        <label class="umf-label">Availability End Date</label>
+                        <input type="date" name="availability_end_date" class="umf-input" value="{{ old('availability_end_date', optional($tour->availability_end_date ?? null)->format('Y-m-d')) }}">
+                        <small class="umf-hint">Leave empty for unlimited future availability.</small>
+                    </div>
+                </div>
+                <div class="umf-avail-block">
+                    <label class="umf-label">Available Days <span class="umf-required">*</span></label>
+                    <div class="umf-days">
+                        @foreach(\App\Models\Tour::WEEKDAYS as $num => $dayName)
+                            <label class="umf-day"><input type="checkbox" name="available_days[]" value="{{ $num }}" {{ in_array($num, $umfDays, true) ? 'checked' : '' }}><span>{{ substr($dayName, 0, 3) }}</span></label>
+                        @endforeach
+                    </div>
+                    <div class="umf-field-error" id="umfDaysError" hidden><i class="bi bi-exclamation-circle"></i> Select at least one available day.</div>
+                    @error('available_days')<small class="text-danger d-block">{{ $message }}</small>@enderror
+                </div>
+                <div class="umf-avail-block">
+                    <label class="umf-label">Daily Departure Time</label>
+                    <div class="umf-times" id="umfTimes">
+                        @foreach($umfTimes as $time)
+                            <div class="umf-time"><input type="time" name="departure_time[]" class="umf-input" value="{{ $time }}"><button type="button" class="umf-time-remove" title="Remove time"><i class="bi bi-x-lg"></i></button></div>
+                        @endforeach
+                    </div>
+                    <button type="button" class="umf-select-all" id="umfAddTime"><i class="bi bi-plus-lg"></i> <span>Add departure time</span></button>
+                    <small class="umf-hint d-block">Optional. With several times the customer picks one.</small>
+                    @error('departure_time.*')<small class="text-danger d-block">{{ $message }}</small>@enderror
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="umf-label">Maximum Participants / Daily Capacity</label>
+                        <input type="number" name="daily_capacity" class="umf-input" min="1" placeholder="Unlimited" value="{{ old('daily_capacity', $tour->daily_capacity ?? '') }}">
+                    </div>
+                    <div>
+                        <label class="umf-label">Minimum Participants</label>
+                        <input type="number" name="min_participants" class="umf-input" min="1" placeholder="No minimum" value="{{ old('min_participants', $tour->min_participants ?? '') }}">
+                    </div>
+                </div>
+                @error('daily_capacity')<small class="text-danger d-block">{{ $message }}</small>@enderror
+                @error('min_participants')<small class="text-danger d-block">{{ $message }}</small>@enderror
+            </div>
+        </div>
+
+        {{-- ===== STAY DETAILS ===== --}}
+        <div class="tt-card bg-novacard rounded-2xl border border-novaborder shadow-sm p-4 sm:p-5">
+            <h2 class="text-sm font-semibold text-novatext mb-4">Stay Details</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="umf-label">Days</label>
                     <input type="number" name="days" class="umf-input" min="0" value="{{ old('days', $tour->days ?? '') }}">
@@ -365,6 +437,42 @@ $(document).ready(function() {
         ci.addEventListener('change', sync); sync();
     })();
 
+    // ===== Tour availability: Fixed Date / Open Date panes =====
+    (function () {
+        const box = document.getElementById('umfAvail');
+        if (!box) return;
+        const panes = box.querySelectorAll('[data-avail-pane]');
+        const apply = () => {
+            const type = box.querySelector('[name="availability_type"]:checked')?.value || 'fixed';
+            // the hidden pane's fields are disabled, so they are neither checked nor sent (a saved schedule stays as it is)
+            panes.forEach(p => { const on = p.dataset.availPane === type; p.hidden = !on; p.querySelectorAll('input').forEach(i => i.disabled = !on); });
+        };
+        box.addEventListener('change', e => {
+            if (e.target.name === 'availability_type') apply();
+            if (e.target.name === 'available_days[]') document.getElementById('umfDaysError').hidden = true;
+        });
+        apply();
+
+        const times = document.getElementById('umfTimes');
+        const row = () => times.querySelector('.umf-time');
+        document.getElementById('umfAddTime').addEventListener('click', () => {
+            if (times.children.length >= 10) return;
+            const r = row().cloneNode(true);
+            r.querySelector('input').value = '';
+            times.appendChild(r);
+            r.querySelector('input').focus();
+        });
+        times.addEventListener('click', e => {
+            const rm = e.target.closest('.umf-time-remove');
+            if (!rm) return;
+            if (times.children.length > 1) rm.closest('.umf-time').remove();
+            else row().querySelector('input').value = '';
+        });
+        const start = box.querySelector('[name="availability_start_date"]'), end = box.querySelector('[name="availability_end_date"]');
+        const syncEnd = () => { start.value ? end.min = start.value : end.removeAttribute('min'); };
+        start.addEventListener('change', syncEnd); syncEnd();
+    })();
+
     // ===== Required fields: show messages before the form is sent =====
     (function () {
         const form = document.getElementById('umfImages')?.closest('form') || document.querySelector('#umfPage form');
@@ -405,7 +513,7 @@ $(document).ready(function() {
             }
         };
 
-        function fields() { return [...form.querySelectorAll('[required], textarea[data-required]')]; }
+        function fields() { return [...form.querySelectorAll('[required], textarea[data-required]')].filter(el => !el.disabled); }
 
         form.addEventListener('submit', e => {
             document.querySelectorAll('.ck-editor__editable').forEach(ed => ed.ckeditorInstance?.updateSourceElement());
@@ -417,6 +525,13 @@ $(document).ready(function() {
                 else if (el.type === 'number' && el.min !== '' && +el.value < +el.min) msg = labelOf(el) + ' must be at least ' + el.min + '.';
                 if (msg) { show(el, msg); first ??= el; }
             });
+            // Open Date: at least one weekday
+            const daysErr = document.getElementById('umfDaysError');
+            if (daysErr) {
+                const open = form.querySelector('[name="availability_type"][value="open"]')?.checked;
+                daysErr.hidden = !open || !!form.querySelector('[name="available_days[]"]:checked');
+                if (!daysErr.hidden) first ??= daysErr;
+            }
             if (!first) return;
             e.preventDefault();
             e.stopImmediatePropagation();

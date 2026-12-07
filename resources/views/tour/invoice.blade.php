@@ -7,12 +7,16 @@
     $adults = (int) $booking->booking_adult_count;
     $children = (int) $booking->booking_child_count;
     $gender = fn($g) => $g ? (t('hotelbooking.' . $g) !== 'hotelbooking.' . $g ? t('hotelbooking.' . $g) : ucfirst($g)) : null;
+    $depTime = !empty($booking->departure_time) ? \Carbon\Carbon::createFromFormat('H:i', $booking->departure_time)->format('h:i A') : null;
     $duration = $booking->tour_duration ?: ($booking->tour_days ? $booking->tour_days . ' ' . t('tourinvoice.days') : null);
 
     $trip = [
         ['fas fa-plane-departure', t('tourinvoice.departureDate'), $date($booking->departure_date), null],
         ['fas fa-plane-arrival', t('tourinvoice.returnDate'), $date($booking->return_date), null],
     ];
+    if ($depTime) {
+        $trip[] = ['far fa-clock', t('tourbooking.departure_time'), $depTime, null];
+    }
     if ($duration) {
         $trip[] = ['fas fa-clock', t('tourinvoice.duration'), $duration, null];
     }
@@ -23,6 +27,9 @@
         ['fas fa-plane-departure', t('tourinvoice.departure'), $date($booking->departure_date)],
         ['fas fa-plane-arrival', t('tourinvoice.return'), $date($booking->return_date)],
     ];
+    if ($depTime) {
+        $rows[] = ['far fa-clock', t('tourbooking.departure_time'), $depTime];
+    }
     if ($duration) {
         $rows[] = ['fas fa-clock', t('tourinvoice.duration'), $duration];
     }

@@ -198,8 +198,46 @@
                     <span class="td-price-unit">{{ t('tourlist.per_person') }}</span>
                 </div>
 
+                @if(session('error'))
+                    <div class="td-alert" role="alert"><i class="fas fa-circle-exclamation"></i> {{ session('error') }}</div>
+                @endif
+                @if($openDate)
+                    {{-- Open Date (daily available): the customer picks the travel date / time --}}
+                    @php
+                        $tdDayNames = collect(\App\Models\Tour::WEEKDAYS)->map(fn($n) => substr($n, 0, 3));
+                        $tdDaysText = count($openDate['days']) === 7 ? t('tourbooking.every_day') : collect($openDate['days'])->map(fn($d) => $tdDayNames[$d])->implode(', ');
+                    @endphp
+                    <div class="td-open" id="tdOpen" data-open='@json($openDate)'
+                         data-text-left="{{ t('tourbooking.seats_left') }}" data-text-full="{{ t('tourbooking.fully_booked') }}">
+                        <div class="td-row"><span><i class="fas fa-calendar-check"></i> {{ t('tourbooking.daily_available') }}</span><b>{{ $tdDaysText }}</b></div>
+                        <label class="td-open-label" for="tdOpenDate">{{ t('tourbooking.travel_date') }}</label>
+                        <div class="td-open-field">
+                            <i class="far fa-calendar"></i>
+                            <input type="text" id="tdOpenDate" class="td-open-input" placeholder="{{ t('tourbooking.select_travel_date') }}" value="{{ $openDate['selected'] }}" readonly>
+                        </div>
+                        @if(count($openDate['times']) > 1)
+                            <label class="td-open-label" for="tdOpenTime">{{ t('tourbooking.departure_time') }}</label>
+                            <div class="td-open-field">
+                                <i class="far fa-clock"></i>
+                                <select id="tdOpenTime" class="td-open-input">
+                                    @foreach($openDate['times'] as $tm)
+                                        <option value="{{ $tm }}">{{ \Carbon\Carbon::createFromFormat('H:i', $tm)->format('h:i A') }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @elseif(count($openDate['times']) === 1)
+                            <input type="hidden" id="tdOpenTime" value="{{ $openDate['times'][0] }}">
+                            <div class="td-row"><span><i class="fas fa-clock"></i> {{ t('tourbooking.departure_time') }}</span><b>{{ \Carbon\Carbon::createFromFormat('H:i', $openDate['times'][0])->format('h:i A') }}</b></div>
+                        @endif
+                        <p class="td-open-seats" id="tdOpenSeats" hidden></p>
+                        @if($openDate['minPax'])
+                            <p class="td-open-note"><i class="fas fa-users"></i> {{ str_replace(':count', $openDate['minPax'], t('tourbooking.min_participants')) }}</p>
+                        @endif
+                    </div>
+                @else
                 <div class="td-row"><span><i class="fas fa-calendar"></i> {{ t('tourbooking.departure_date') }}</span><b>{{ \Carbon\Carbon::parse($searchParams['start_date'])->format('d M Y') }}</b></div>
                 <div class="td-row"><span><i class="fas fa-calendar"></i> {{ t('tourbooking.return_date') }}</span><b>{{ \Carbon\Carbon::parse($searchParams['end_date'])->format('d M Y') }}</b></div>
+                @endif
                 @if($tour->duration)
                     <div class="td-row"><span><i class="fas fa-clock"></i> {{ t('tourbooking.duration') }}</span><b>{{ $tour->duration }}</b></div>
                 @endif
@@ -213,7 +251,7 @@
                     <b>{{ $active_currency->currency_name }} {{ number_format($tdTotal) }}</b>
                 </div>
 
-                <a href="{{ $tdBookingUrl }}" class="td-book-btn">
+                <a href="{{ $tdBookingUrl }}" class="td-book-btn" id="tdBookBtn" data-pax="{{ $adults + $children }}">
                     <i class="fas fa-calendar-check"></i> {{ t('tourlist.book_now') }}
                 </a>
                 <p class="td-secure"><i class="fas fa-shield-halved"></i> {{ t('tourlist.secure_booking') }}</p>
@@ -280,6 +318,53 @@
         all.hidden = !all.hidden;
         if (!all.hidden) all.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+
+    // Open Date tour: calendar limited to the bookable range / weekdays / free dates; Book Now carries the picked date and time
+    (function () {
+        const box = document.getElementById('tdOpen');
+        if (!box || typeof flatpickr === 'undefined') return;
+        const cfg = JSON.parse(box.dataset.open);
+        const btn = document.getElementById('tdBookBtn');
+        const pax = +btn.dataset.pax || 1;
+        const seats = document.getElementById('tdOpenSeats');
+        const timeEl = document.getElementById('tdOpenTime');
+        const pad = n => String(n).padStart(2, '0');
+        const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        const dmy = s => s.split('-').reverse().join('-');
+        const left = s => cfg.capacity ? Math.max(0, cfg.capacity - (cfg.booked[s] || 0)) : null;
+        const baseUrl = btn.getAttribute('href').split('?')[0];
+        // .../{startDate}/{endDate}/{adult}/{child}: swap the two date segments
+        const parts = baseUrl.split('/');
+
+        function update(s) {
+            const l = s ? left(s) : null;
+            seats.hidden = l === null;
+            if (l !== null) {
+                seats.textContent = l < pax ? box.dataset.textFull : box.dataset.textLeft.replace(':count', l);
+                seats.classList.toggle('is-full', l < pax);
+            }
+            const ok = !!s && (l === null || l >= pax);
+            btn.classList.toggle('is-disabled', !ok);
+            btn.setAttribute('aria-disabled', String(!ok));
+            if (!ok) return;
+            const p = parts.slice();
+            p[p.length - 4] = dmy(s); p[p.length - 3] = dmy(s); // the server sets the return date from the tour length
+            const time = timeEl ? timeEl.value : '';
+            btn.href = p.join('/') + (time ? '?time=' + encodeURIComponent(time) : '');
+        }
+
+        const fp = flatpickr('#tdOpenDate', {
+            dateFormat: 'Y-m-d', altInput: true, altFormat: 'D, d M Y', altInputClass: 'td-open-input',
+            minDate: cfg.min, maxDate: cfg.max || null, defaultDate: cfg.selected || null,
+            disableMobile: true, locale: { firstDayOfWeek: 1 },
+            // weekday not offered, or no seats left for this group
+            disable: [d => !cfg.days.includes(d.getDay() || 7) || (cfg.capacity && left(ymd(d)) < pax)],
+            onChange: (sel, str) => update(str),
+        });
+        if (timeEl) timeEl.addEventListener('change', () => update(fp.input.value));
+        btn.addEventListener('click', e => { if (btn.classList.contains('is-disabled')) { e.preventDefault(); fp.open(); } });
+        update(cfg.selected);
+    })();
 
     // Read more / show less for a long overview
     document.querySelectorAll('[data-td-clamp]').forEach(function (box) {

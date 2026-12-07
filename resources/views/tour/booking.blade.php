@@ -18,6 +18,9 @@
     }
     $rows[] = ['far fa-calendar', t('tourbooking.departure_date'), $searchParams['original_start_date']];
     $rows[] = ['far fa-calendar', t('tourbooking.return_date'), $searchParams['original_end_date']];
+    if (!empty($searchParams['departure_time'])) {
+        $rows[] = ['far fa-clock', t('tourbooking.departure_time'), \Carbon\Carbon::createFromFormat('H:i', $searchParams['departure_time'])->format('h:i A')];
+    }
     $rows[] = ['fas fa-user', t('tourbooking.adults'), $adults];
     if ($children) {
         $rows[] = ['fas fa-child', t('tourbooking.children'), $children];

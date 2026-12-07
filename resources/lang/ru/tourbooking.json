@@ -30,5 +30,16 @@
     "price_per_person": "Цена за человека",
     "total_amount": "Общая сумма",
     "secure_payment": "Безопасный и зашифрованный платеж",
-    "star_tour": "Звездный тур"
+    "star_tour": "Звездный тур",
+    "travel_date": "Travel Date",
+    "departure_time": "Departure Time",
+    "select_travel_date": "Select your travel date",
+    "select_time": "Select time",
+    "seats_left": ":count seats left on this date",
+    "fully_booked": "Fully booked on this date",
+    "daily_available": "Daily Available",
+    "available_days": "Available Days",
+    "every_day": "Every day",
+    "min_participants": "Minimum :count participants",
+    "next_available": "Next available"
 }

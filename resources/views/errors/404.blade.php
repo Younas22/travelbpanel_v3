@@ -4,7 +4,7 @@
     $isDemoSite = request()->getSchemeAndHttpHost() === 'https://demo.travelbookingpanel.com';
 @endphp
 <!DOCTYPE html>
-<html lang="{{ $currentLocale }}">
+<html lang="{{ $currentLocale }}" style="{{ \App\Support\WebsiteTheme::inlineVars() }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -15,16 +15,17 @@
             theme: {
                 extend: {
                     colors: {
+                        // website theme colour (Admin > Website Theme), with Tailwind opacity modifiers
                         brand: {
-                            DEFAULT: '#0077BE',
-                            dark: '#005a91',
-                            light: '#e6f2fa',
-                            50: '#f0f8ff',
-                            100: '#dceefb',
-                            200: '#b8ddf7',
-                            600: '#0077BE',
-                            700: '#005a91',
-                            800: '#004570',
+                            DEFAULT: 'color-mix(in srgb, var(--site-primary) calc(<alpha-value> * 100%), transparent)',
+                            dark: 'color-mix(in srgb, var(--site-primary-dark) calc(<alpha-value> * 100%), transparent)',
+                            light: 'color-mix(in srgb, var(--site-primary) 10%, #fff)',
+                            50: 'color-mix(in srgb, var(--site-primary) 6%, #fff)',
+                            100: 'color-mix(in srgb, var(--site-primary) 14%, #fff)',
+                            200: 'color-mix(in srgb, var(--site-primary) 28%, #fff)',
+                            600: 'var(--site-primary)',
+                            700: 'var(--site-primary-dark)',
+                            800: 'color-mix(in srgb, var(--site-primary-dark) 80%, #000)',
                         }
                     }
                 }
@@ -45,16 +46,16 @@
                     <div class="absolute inset-0 flex items-center justify-center">
                         <div class="w-40 h-40 rounded-full bg-brand-100 pulse-ring"></div>
                     </div>
-                    <svg class="w-40 h-40 mx-auto relative z-10" viewBox="0 0 200 200" fill="none">
-                        <circle cx="100" cy="100" r="80" fill="#e6f2fa" stroke="#0077BE" stroke-width="3"/>
-                        <ellipse cx="100" cy="100" rx="40" ry="80" fill="none" stroke="#0077BE" stroke-width="2" opacity="0.5"/>
-                        <line x1="20" y1="100" x2="180" y2="100" stroke="#0077BE" stroke-width="2" opacity="0.5"/>
-                        <line x1="100" y1="20" x2="100" y2="180" stroke="#0077BE" stroke-width="2" opacity="0.3"/>
-                        <ellipse cx="100" cy="70" rx="60" ry="15" fill="none" stroke="#0077BE" stroke-width="1.5" opacity="0.3"/>
-                        <ellipse cx="100" cy="130" rx="60" ry="15" fill="none" stroke="#0077BE" stroke-width="1.5" opacity="0.3"/>
+                    <svg class="w-40 h-40 mx-auto relative z-10 e404-globe" viewBox="0 0 200 200" fill="none">
+                        <circle cx="100" cy="100" r="80" class="e404-globe-bg" stroke="currentColor" stroke-width="3"/>
+                        <ellipse cx="100" cy="100" rx="40" ry="80" fill="none" stroke="currentColor" stroke-width="2" opacity="0.5"/>
+                        <line x1="20" y1="100" x2="180" y2="100" stroke="currentColor" stroke-width="2" opacity="0.5"/>
+                        <line x1="100" y1="20" x2="100" y2="180" stroke="currentColor" stroke-width="2" opacity="0.3"/>
+                        <ellipse cx="100" cy="70" rx="60" ry="15" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
+                        <ellipse cx="100" cy="130" rx="60" ry="15" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
                         <!-- Airplane -->
                         <g transform="translate(55, 45) rotate(-20)">
-                            <path d="M0 15 L30 5 L60 0 L30 10 L70 25 L30 15 L60 30 L30 20 L0 15Z" fill="#0077BE" opacity="0.8"/>
+                            <path d="M0 15 L30 5 L60 0 L30 10 L70 25 L30 15 L60 30 L30 20 L0 15Z" fill="currentColor" opacity="0.8"/>
                         </g>
                     </svg>
                 </div>
@@ -96,7 +97,7 @@
         <!-- Promo Card -->
         <div class="card-hover bg-white rounded-2xl border border-brand/10 shadow-lg overflow-hidden max-w-xl mx-auto">
             <!-- Top Accent -->
-            <div class="h-1.5 bg-gradient-to-r from-brand via-sky-400 to-brand"></div>
+            <div class="h-1.5 bg-gradient-to-r from-brand via-brand-dark to-brand"></div>
 
             <div class="p-8">
                 <div class="inline-flex items-center gap-2 bg-green-50 text-green-700 text-sm font-semibold px-4 py-1.5 rounded-full mb-5">
@@ -163,7 +164,7 @@
                 </div>
 
                 <!-- Price Tag -->
-                <div class="bg-gradient-to-r from-brand to-sky-500 rounded-xl p-5 text-white">
+                <div class="bg-gradient-to-r from-brand to-brand-dark rounded-xl p-5 text-white">
                     <div class="flex items-center justify-center gap-3 flex-wrap">
                         <span class="text-white/80 text-sm font-medium">{{ $errorTrans['starting_from'] ?? 'Starting from just' }}</span>
                         <span class="text-4xl font-black tracking-tight">$1,000</span>

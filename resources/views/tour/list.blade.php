@@ -173,8 +173,9 @@
                             'slug' => \Str::slug($tour->name),
                             'location' => $searchParams['location'] ?? 'all',
                             'type' => $searchParams['type'] ?? 'all',
-                            'startDate' => $searchParams['original_start_date'] ?? date('d-m-Y'),
-                            'endDate' => $searchParams['original_end_date'] ?? date('d-m-Y', strtotime('+7 days')),
+                            // Open Date tour: its first available day in the searched dates
+                            'startDate' => $tour->open_date ? date('d-m-Y', strtotime($tour->open_date)) : ($searchParams['original_start_date'] ?? date('d-m-Y')),
+                            'endDate' => $tour->open_date ? date('d-m-Y', strtotime($tour->open_date)) : ($searchParams['original_end_date'] ?? date('d-m-Y', strtotime('+7 days'))),
                             'adult' => $searchParams['adult'] ?? 2,
                             'child' => $searchParams['child'] ?? 0,
                         ]);
@@ -214,6 +215,12 @@
                                 @endif
                                 @if($tourType)<span><i class="fas fa-tag"></i> {{ $tourType }}</span>@endif
                             </div>
+                            @if($tour->open_date)
+                                <div class="tl-open">
+                                    <span class="tl-open-badge"><i class="fas fa-calendar-check"></i> {{ t('tourbooking.daily_available') }}</span>
+                                    <span class="tl-open-next">{{ t('tourbooking.next_available') }}: <b>{{ \Carbon\Carbon::parse($tour->open_date)->format('D, d M Y') }}</b></span>
+                                </div>
+                            @endif
                             @if($desc !== '')
                                 <p class="tl-desc">{{ \Str::limit($desc, 130) }}</p>
                             @endif

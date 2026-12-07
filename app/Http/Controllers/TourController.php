@@ -132,8 +132,23 @@ class TourController extends Controller
 
 
 
+        // Open Date tours: only those bookable on a day of the searched dates; each one
+        // keeps its first free date so the card opens the details page on that date
+        $pax = max(1, (int) $adult + (int) $child);
+        $openDates = [];
+        foreach ((clone $query)->reorder()->where('availability_type', 'open')->get() as $open) {
+            $openDates[$open->id] = $open->nextOpenDate($formattedStartDate, max($formattedStartDate, $formattedEndDate), $pax);
+        }
+        $closed = array_keys(array_filter($openDates, fn ($d) => $d === null));
+        if ($closed) {
+            $query->whereNotIn('id', $closed);
+        }
+
         // Paginate results (20 per page)
         $tours = $query->paginate(20);
+        $tours->getCollection()->each(function ($t) use ($openDates) {
+            $t->open_date = $openDates[$t->id] ?? null;
+        });
 
         // Get all inclusions and exclusions for mapping
         $allInclusions = TourInclusion::pluck('name', 'id')->toArray();
@@ -278,7 +293,35 @@ class TourController extends Controller
             'tour' => $tour,
             'searchParams' => $searchParams,
             'locationData' => $locationData,
+            'openDate' => $tour->isOpenDate() ? $this->openDateCalendar($tour, $searchParams['start_date']) : null,
         ]);
+    }
+
+    /**
+     * Calendar settings for an Open Date tour's details page: the bookable
+     * range and weekdays, departure times and seats already taken per date.
+     */
+    private function openDateCalendar(Tour $tour, ?string $wanted): array
+    {
+        $first = $tour->firstBookableDate();
+        $booked = $tour->bookedPerDate();
+        $isOpen = fn ($d) => !$tour->openDateError($d, 1, $tour->departureTimes()[0] ?? null);
+        // the searched date if it can be booked, else the next bookable date (looked up a year ahead)
+        $selected = $wanted && $isOpen($wanted) ? $wanted : null;
+        for ($d = $first->copy(), $i = 0; !$selected && $i < 366; $d->addDay(), $i++) {
+            if ($isOpen($d->toDateString())) $selected = $d->toDateString();
+        }
+
+        return [
+            'min'      => $first->toDateString(),
+            'max'      => $tour->availability_end_date?->toDateString(),
+            'days'     => $tour->weekdays(),
+            'times'    => $tour->departureTimes(),
+            'capacity' => $tour->daily_capacity,
+            'minPax'   => $tour->min_participants,
+            'booked'   => $booked,
+            'selected' => $selected,
+        ];
     }
 
     /**
@@ -339,6 +382,16 @@ class TourController extends Controller
             'original_end_date' => $endDate,
         ];
 
+        // Open Date tour: the travel date (and time) the customer picked must be bookable
+        if ($tour->isOpenDate()) {
+            $time = request()->query('time') ?: null;
+            $error = $tour->openDateError($searchParams['start_date'], (int) $adult + (int) $child, $time);
+            if ($error) {
+                return redirect()->route('tours.details', [\Str::slug($tour->name), $location, $type, $startDate, $endDate, $adult, $child])->with('error', $error);
+            }
+            $searchParams = $this->openDateParams($tour, $searchParams, $time);
+        }
+
         $active_currency = activeCurrency();
         $tour_price = convertCurrency($tour->price, $tour->currency ?? 'USD', $active_currency->currency_name);
         // Prepare tour data for booking
@@ -351,6 +404,7 @@ class TourController extends Controller
             'currency' => $active_currency->currency_name ?? 'USD',
             'duration' => $tour->duration,
             'days' => $tour->days,
+            'availability_type' => $tour->availability_type ?: 'fixed',
         ];
 
         $payment_gateways = PaymentGateways::all()->where('status', '1');
@@ -362,6 +416,19 @@ class TourController extends Controller
             'tour_data' => $tour_data,
             'payment' => $payment_gateways,
             'agentWallet' => auth()->check() && auth()->user()->isAgent() ? auth()->user()->wallet : null,
+        ]);
+    }
+
+    /** Open Date booking: the picked date, its return date and departure time. */
+    private function openDateParams(Tour $tour, array $params, ?string $time): array
+    {
+        $end = $tour->openReturnDate($params['start_date']);
+        return array_merge($params, [
+            'end_date' => $end,
+            'original_start_date' => date('d-m-Y', strtotime($params['start_date'])),
+            'original_end_date' => date('d-m-Y', strtotime($end)),
+            'departure_time' => $time,
+            'availability_type' => 'open',
         ]);
     }
 
@@ -450,6 +517,19 @@ class TourController extends Controller
             }
         }
 
+        // Open Date tour: date, weekday, time and capacity are checked again when the
+        // booking is saved, with the tour row locked so two bookings can't overbook a date
+        $openTour = $tour && $tour->isOpenDate();
+        if ($openTour) {
+            DB::beginTransaction();
+            $locked = Tour::lockForUpdate()->find($tour->id);
+            $error = $locked->openDateError($searchParams['start_date'] ?? null, $adultCount + $childCount, $searchParams['departure_time'] ?? null);
+            if ($error) {
+                DB::rollBack();
+                return back()->withInput()->with('error', $error);
+            }
+        }
+
         // Insert into tours_booking table
         DB::table('tours_booking')->insert([
             'booking_code_ref' => $bookingRef,
@@ -460,6 +540,7 @@ class TourController extends Controller
             'tour_type' => $tour && $tour->packageType ? $tour->packageType->packege_type : null,
             'departure_date' => $searchParams['start_date'],
             'return_date' => $searchParams['end_date'],
+            'departure_time' => $searchParams['departure_time'] ?? null,
             'tour_duration' => $tourData['duration'] ?? null,
             'tour_days' => $tourData['days'] ?? null,
             'booking_fare_base' => $totalPrice,
@@ -482,6 +563,9 @@ class TourController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        if ($openTour) {
+            DB::commit();
+        }
 
         // Debit agent wallet if selected
         if ($request->input('accept_payment') === 'agent_wallet' && $agentId) {
@@ -569,7 +653,7 @@ class TourController extends Controller
                 'rows'         => [
                     t('hotelinvoice.invoiceNumber') => 'INV-' . $booking->booking_code_ref,
                     t('tourinvoice.packageDetails') => $booking->tour_name,
-                    t('tourinvoice.departureDate') => \Carbon\Carbon::parse($booking->departure_date)->format('D, d M Y'),
+                    t('tourinvoice.departureDate') => \Carbon\Carbon::parse($booking->departure_date)->format('D, d M Y') . ($booking->departure_time ? ' ' . $booking->departure_time : ''),
                     t('hotelinvoice.bookingStatus') => t('hotelinvoice.' . ($booking->booking_status_flag ?: 'pending')),
                     t('hotelinvoice.paymentStatus') => t('hotelinvoice.' . ($booking->booking_payment_state ?: 'unpaid')),
                     t('hotelinvoice.totalAmount') => $booking->booking_currency_origin . ' ' . number_format((float) $booking->booking_total_price, 2),

@@ -7179,3 +7179,28 @@ body:has(.wt-preview-wrap) { overflow-x: clip; }
 #umfPage .umf-translations .ck-editor__editable::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
 #umfPage .umf-translations .ck-editor__editable::-webkit-scrollbar-track { background: transparent; }
 #umfPage .umf-img-card { cursor: default; }
+
+/* ===== Tour package form: availability (Fixed Date / Open Date) ===== */
+#umfPage .umf-avail-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+#umfPage .umf-avail-type { position: relative; cursor: pointer; }
+#umfPage .umf-avail-type input { position: absolute; opacity: 0; pointer-events: none; }
+#umfPage .umf-avail-type span { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; height: 100%; padding: 10px 12px; border: 1px solid var(--border-color, #e5e7eb); border-radius: 10px; font-size: 12px; color: var(--text-color); transition: border-color .15s, background .15s; }
+#umfPage .umf-avail-type span i { grid-row: span 2; font-size: 18px; color: var(--primary-color, #2563eb); }
+#umfPage .umf-avail-type small { font-size: 11px; opacity: .7; }
+#umfPage .umf-avail-type input:checked + span { border-color: var(--primary-color, #2563eb); background: color-mix(in srgb, var(--primary-color, #2563eb) 8%, transparent); box-shadow: 0 0 0 1px var(--primary-color, #2563eb); }
+#umfPage .umf-avail-type input:focus-visible + span { outline: 2px solid var(--primary-color, #2563eb); outline-offset: 2px; }
+#umfPage .umf-avail-pane[hidden] { display: none; }
+#umfPage .umf-avail-block { margin: 16px 0; }
+#umfPage .umf-hint { display: block; margin-top: 4px; font-size: 11px; opacity: .65; }
+#umfPage .umf-days { display: flex; flex-wrap: wrap; gap: 6px; }
+#umfPage .umf-day { cursor: pointer; }
+#umfPage .umf-day input { position: absolute; opacity: 0; pointer-events: none; }
+#umfPage .umf-day span { display: inline-block; min-width: 52px; padding: 6px 10px; border: 1px solid var(--border-color, #e5e7eb); border-radius: 8px; text-align: center; font-size: 12px; font-weight: 600; color: var(--text-color); }
+#umfPage .umf-day input:checked + span { background: var(--primary-color, #2563eb); border-color: var(--primary-color, #2563eb); color: #fff; }
+#umfPage .umf-day input:focus-visible + span { outline: 2px solid var(--primary-color, #2563eb); outline-offset: 2px; }
+#umfPage .umf-times { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#umfPage .umf-time { display: flex; align-items: center; gap: 4px; }
+#umfPage .umf-time .umf-input { width: 130px; }
+#umfPage .umf-time-remove { border: 0; background: none; color: var(--text-color); opacity: .6; cursor: pointer; padding: 4px; }
+#umfPage .umf-time-remove:hover { opacity: 1; color: #dc2626; }
+@media (max-width: 575px) { #umfPage .umf-avail-types { grid-template-columns: 1fr; } }
