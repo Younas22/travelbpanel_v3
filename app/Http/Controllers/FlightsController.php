@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Request as RequestFacade;
 use Illuminate\Support\Facades\Session;
 use App\Models\TravelPartner;
 use App\Models\AgentWallet;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 
 class FlightsController extends Controller
 {
@@ -843,9 +843,6 @@ private function toYmdFormat($date)
 
                 if (!empty($customerEmail)) {
 
-                    // Resend API key
-                    $apiKey = Setting::getValue('resend_api_key', 'email');
-                    config(['services.resend.key' => $apiKey]);
 
                     $senderEmail  = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
                     $senderName   = getSetting('sender_name', 'email', 'Travel Booking Panel');
@@ -855,7 +852,7 @@ private function toYmdFormat($date)
                         'booking_ref' => $booking->booking_code_ref
                     ]);
 
-                    Resend::emails()->send([
+                    MailService::send([
                         'from'    => "{$senderName} <{$senderEmail}>",
                         'to'      => [$customerEmail],
                         'subject' => "Your Flight Booking Invoice - {$booking->booking_code_ref}",
@@ -957,9 +954,6 @@ private function toYmdFormat($date)
             }
 
 
-            // 🔑 Same API key logic as test email
-            $apiKey = Setting::getValue('resend_api_key', 'email');
-            config(['services.resend.key' => $apiKey]);
 
             $senderEmail = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
             $senderName  = getSetting('sender_name', 'email', 'Travel Booking Panel');
@@ -969,7 +963,7 @@ private function toYmdFormat($date)
                 'booking_ref' => $booking->booking_code_ref
             ]);
 
-            $result = Resend::emails()->send([
+            $result = MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$customerEmail],
                 'subject' => "Your Flight Booking Invoice - {$booking->booking_code_ref}",
