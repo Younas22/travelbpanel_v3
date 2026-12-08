@@ -124,7 +124,7 @@
                             {{ Str::limit($booking['title'] ?? ($booking['tour_name'] ?? ($booking['package_name'] ?? '—')), 30) }}
                         @endif
                     </td>
-                    <td class="px-4 py-3 text-sm font-semibold text-gray-800">PKR {{ number_format($booking['total_fare'] ?? 0, 0) }}</td>
+                    <td class="px-4 py-3 text-sm font-semibold text-gray-800">{{ $booking['display_currency'] ?? '' }} {{ number_format((float) ($booking['display_fare'] ?? 0), 2) }}</td>
                     <td class="px-4 py-3">
                         @php $s = $booking['status'] ?? ''; @endphp
                         @if($s === 'confirmed')

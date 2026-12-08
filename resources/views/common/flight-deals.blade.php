@@ -37,7 +37,7 @@
                         <div class="hfc-airline">
                             <span class="hfc-logo">
                                 <img src="https://assets.duffel.com/img/airlines/for-light-background/full-color-logo/{{ $airlineCode }}.svg" alt="{{ $airline }}" loading="lazy"
-                                     onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.png') }}';">
+                                     onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.svg') }}';">
                             </span>
                             <span class="hfc-airline-text">
                                 <b>{{ $airline }}</b>

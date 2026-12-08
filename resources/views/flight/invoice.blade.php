@@ -315,7 +315,15 @@
 
                     <!-- Pay Now only while the booking can still be paid through its gateway -->
                     <div class="inv-pay" data-html2canvas-ignore>
-                        @if($canPay)
+                        @if($walletIssue)
+                            <form method="post" action="{{ route('flight.reservation.wallet_issue', ['booking_ref' => $booking->booking_code_ref]) }}" id="invPayForm" onsubmit="this.querySelector('button').disabled = true; this.querySelector('span').textContent = 'Issuing…';">
+                                @csrf
+                                <button type="submit" class="inv-pay-btn"><i class="fas fa-ticket"></i> <span>Issue Ticket</span></button>
+                            </form>
+                            <p class="inv-secure"><i class="fas fa-wallet"></i> The fare is paid from your agent wallet, then the e-ticket for PNR <b dir="ltr">{{ $pnr }}</b> is issued.</p>
+                        @endif
+                        @if($canPay || $walletIssue)
+                            @unless($walletIssue)
                             <form method="get" action="{{ route('payment', ['gateway_name' => $gateway, 'booking_ref' => $booking->booking_code_ref]) }}" id="invPayForm">
                                 @if($isReserved)
                                     <button type="submit" class="inv-pay-btn"><i class="fas fa-ticket"></i> <span>Issue Ticket</span></button>
@@ -324,6 +332,7 @@
                                 @endif
                             </form>
                             @if($isReserved)<p class="inv-secure"><i class="far fa-calendar-check"></i> Pay to issue the e-ticket for PNR <b dir="ltr">{{ $pnr }}</b>.</p>@endif
+                            @endunless
                             @if($isReserved)
                                 <form method="post" action="{{ route('flight.reservation.cancel', ['booking_ref' => $booking->booking_code_ref]) }}" id="invCancelForm">
                                     @csrf
@@ -360,7 +369,7 @@
                                 })();
                                 </script>
                             @endif
-                            <p class="inv-secure"><i class="fas fa-shield-halved"></i> {{ t('flightinvoice.securePayment') }} · {{ $gatewayName }}</p>
+                            @unless($walletIssue)<p class="inv-secure"><i class="fas fa-shield-halved"></i> {{ t('flightinvoice.securePayment') }} · {{ $gatewayName }}</p>@endunless
                         @elseif($isPaid)
                             <div class="inv-paid"><i class="fas fa-circle-check"></i> {{ t('hotelinvoice.paymentCompleted') }}</div>
                         @elseif($isCancelled)

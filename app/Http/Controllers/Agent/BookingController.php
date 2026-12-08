@@ -102,6 +102,14 @@ class BookingController extends Controller
                 break;
         }
 
+        // Amount in the site's active currency (same as the booking detail page),
+        // converted from the currency the booking was made in.
+        $fareCurrency = strtoupper((string) ($data['booking_currency_origin'] ?? $data['currency'] ?? $data['booking_currency'] ?? '')) ?: 'USD';
+        $fare = (float) str_replace([',', ' '], '', (string) ($normalized['total_fare'] ?? 0));
+        $active = activeCurrency();
+        $normalized['display_currency'] = $active->currency_name ?? $fareCurrency;
+        $normalized['display_fare'] = $active ? convertCurrency($fare, $fareCurrency, $normalized['display_currency']) : $fare;
+
         return array_merge($data, $normalized);
     }
 }

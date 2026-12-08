@@ -27,7 +27,7 @@
             @php $code = $seg['carrier']['operating'] ?? ($seg['carrier']['marketing'] ?? ''); @endphp
             <div class="fl-seg">
                 <div class="fl-seg-airline">
-                    <img src="{{ $itinLogo($code) }}" alt="" onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.png') }}';">
+                    <img src="{{ $itinLogo($code) }}" alt="" onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.svg') }}';">
                     <div>
                         <b>{{ $seg['airline_name'] ?? $code }}</b>
                         <small>{{ $code }} {{ $seg['flight_number'] ?? '' }}@if(!empty($seg['class'])) · {{ ucwords(str_replace('_', ' ', $seg['class'])) }}@endif</small>

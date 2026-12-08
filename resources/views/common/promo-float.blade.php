@@ -9,8 +9,9 @@
         : [];
 @endphp
 
-{{-- Demo Environment Notice: opens automatically on the demo site (and locally for testing), once per browser session --}}
-@if($isDemoSite || app()->isLocal())
+{{-- Demo Environment Notice: only on demo.travelbookingpanel.com and localhost (by host, not APP_ENV,
+     so a client site left on APP_ENV=local never shows it); once per browser session --}}
+@if(in_array(strtolower(request()->getHost()), ['demo.travelbookingpanel.com', 'localhost', '127.0.0.1'], true))
 <div id="demoNotice" class="demo-notice" role="dialog" aria-modal="true" aria-labelledby="demoNoticeTitle" hidden>
     <div class="demo-notice-overlay" data-demo-notice-close></div>
     <div class="demo-notice-panel">

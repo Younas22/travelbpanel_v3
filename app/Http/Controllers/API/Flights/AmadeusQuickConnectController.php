@@ -25,6 +25,31 @@ class AmadeusQuickConnectController extends AmadeusSelfController
 {
     protected const SUPPLIER = 'amadeus_quick_connect';
 
+    /**
+     * Validating carriers this office may not ticket ("TKT PROHIBITED TICKETING CARRIER").
+     * Learned from failed issuances; their offers are hidden from search.
+     * File: storage/app/aqc_prohibited_carriers.json — edit/delete it to reset.
+     */
+    public static function prohibitedCarriers(): array
+    {
+        $f = storage_path('app/aqc_prohibited_carriers.json');
+        $list = is_file($f) ? json_decode((string) file_get_contents($f), true) : [];
+        return is_array($list) ? array_values(array_unique(array_map('strtoupper', $list))) : [];
+    }
+
+    public static function addProhibitedCarrier(?string $code): void
+    {
+        $code = strtoupper(trim((string) $code));
+        if (!preg_match('/^[A-Z0-9]{2}$/', $code)) {
+            return;
+        }
+        $list = self::prohibitedCarriers();
+        if (!in_array($code, $list, true)) {
+            $list[] = $code;
+            file_put_contents(storage_path('app/aqc_prohibited_carriers.json'), json_encode($list));
+        }
+    }
+
     /** AQC USAP from Amadeus (characters 9-11 = company code for Ama-Client-Ref). Fill in once Amadeus sends it. */
     protected const USAP = '1ASIUTCHFAC';
 
@@ -204,7 +229,11 @@ class AmadeusQuickConnectController extends AmadeusSelfController
         $discount = (float) ($input['discount'] ?? 0);
         $results = [];
 
+        $prohibited = self::prohibitedCarriers();
         foreach ($body['data'] ?? [] as $offer) {
+            if ($prohibited && in_array(strtoupper($offer['validatingAirlineCodes'][0] ?? ''), $prohibited, true)) {
+                continue; // this office cannot ticket on that carrier
+            }
             $currency = $offer['price']['currency'] ?? strtoupper($input['currency']);
             $total = (float) ($offer['price']['grandTotal'] ?? $offer['price']['total'] ?? 0);
             $pax = $this->paxPrices($offer['travelerPricings'] ?? []);
@@ -448,7 +477,8 @@ class AmadeusQuickConnectController extends AmadeusSelfController
             'response'       => $ok ? ($body['data']['response'] ?? '') : '',
             'Prn'            => $ok ? $body['data']['pnr'] : '',
             'order_id'       => $body['data']['order_id'] ?? null,
-            'response_error' => $ok ? '' : ($body['data'] ?? $body['message'] ?? 'Booking failed'),
+            'response_error' => $ok ? '' : trim(($body['message'] ?? 'Booking failed') . ' ' . (isset($body['data']['errors'][0])
+                ? '(' . trim(($body['data']['errors'][0]['title'] ?? '') . ': ' . ($body['data']['errors'][0]['detail'] ?? ''), ': ') . ')' : '')),
         ]], $ok ? 'successfully.' : 'false.');
     }
 
@@ -525,6 +555,18 @@ class AmadeusQuickConnectController extends AmadeusSelfController
         $offers = $this->offers($input['flight_offers']);
         $officeId = $input['office_id'] ?? null;
 
+        // Confirm availability + price first (Amadeus flow: search -> pricing -> order).
+        // A stale search offer is what makes the airline answer "SEGMENT SELL FAILURE".
+        if (empty($input['skip_pricing'])) {
+            $priced = $this->call($input, 'post', 'v1/shopping/flight-offers/pricing', [
+                'data' => ['type' => 'flight-offers-pricing', 'flightOffers' => $offers],
+            ]);
+            if (!$priced['ok']) {
+                return $this->apiError('This fare is no longer available. Please search again and choose another flight.', $priced);
+            }
+            $offers = $priced['body']['data']['flightOffers'] ?? $offers;
+        }
+
         $data = [
             'type'         => 'flight-order',
             'flightOffers' => $offers,
@@ -557,7 +599,11 @@ class AmadeusQuickConnectController extends AmadeusSelfController
         $path = 'v1/booking/flight-orders' . (!empty($input['issue']) ? '?issue=true' : '');
         $result = $this->call($input, 'post', $path, ['data' => $data]);
         if (!$result['ok']) {
-            return $this->apiError('Booking failed', $result);
+            $codes = array_column($result['body']['errors'] ?? [], 'code');
+            $msg = array_intersect($codes, [34651, '34651'])
+                ? 'The airline could not confirm a seat on this flight (sold out or fare changed). Please search again and choose another flight.'
+                : 'Booking failed';
+            return $this->apiError($msg, $result);
         }
 
         $order = $result['body']['data'] ?? [];

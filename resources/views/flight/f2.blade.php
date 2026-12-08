@@ -301,7 +301,7 @@
                             <div class="fl-main">
                                 <div class="fl-airline">
                                     <span class="fl-airline-logo">
-                                        <img src="{{ $logoUrl($first['carrier']['operating']) }}" alt="" onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.png') }}';">
+                                        <img src="{{ $logoUrl($first['carrier']['operating']) }}" alt="" onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.svg') }}';">
                                     </span>
                                     <div>
                                         <b>{{ $first['airline_name'] ?? $first['carrier']['operating'] }}</b>
@@ -413,7 +413,7 @@
                                             @endif
                                             <div class="fl-seg">
                                                 <div class="fl-seg-airline">
-                                                    <img src="{{ $logoUrl($seg['carrier']['operating']) }}" alt="" onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.png') }}';">
+                                                    <img src="{{ $logoUrl($seg['carrier']['operating']) }}" alt="" onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.svg') }}';">
                                                     <div><b>{{ $seg['airline_name'] }}</b><small>{{ $seg['flight_number'] }}</small></div>
                                                     <div class="fl-seg-bags">
                                                         @if(isset($seg['cabin_baggage']) && $seg['cabin_baggage'] !== '')<span><i class="fas fa-suitcase"></i> {{ $baggageLabel($seg['cabin_baggage']) }}</span>@endif

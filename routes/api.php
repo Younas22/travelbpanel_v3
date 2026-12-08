@@ -182,6 +182,16 @@ Route::controller(DuffelController::class)->group(function(){
 | order management, queues and NDC seat map.
 |
 */
+/*
+| PKFARE (Signature V2): Shopping V10 one-way search, PrecisePricing V12, PreciseBooking V8.
+*/
+Route::controller(\App\Http\Controllers\API\Flights\PkfareController::class)->prefix('pkfare')->group(function(){
+    Route::post('test_credentials', 'test_credentials');
+    Route::post('flight_search', 'flight_search');
+    Route::post('flight_price', 'flight_price');
+    Route::post('booking', 'booking');
+});
+
 Route::controller(AmadeusQuickConnectController::class)->prefix('amadeus_quick_connect')->group(function(){
     Route::post('test_credentials', 'test_credentials');
     Route::post('flight_search', 'flight_search');
