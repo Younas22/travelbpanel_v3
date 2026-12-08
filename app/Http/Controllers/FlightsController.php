@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Request as RequestFacade;
 use Illuminate\Support\Facades\Session;
 use App\Models\TravelPartner;
 use App\Models\AgentWallet;
-use App\Services\MailService;
+use Resend\Laravel\Facades\Resend;
 
 class FlightsController extends Controller
 {
@@ -540,6 +540,57 @@ private function toYmdFormat($date)
             $route = json_decode(decrypt($encrypted_routes));
             $booking_data = json_decode(decrypt($encrypted_booking_data), true);
 
+            // AQC: confirm the offer live (pricing API) before the customer fills in the form,
+            // and continue with the offer the API returns — nothing is reused from earlier.
+            $supplier = $route->segments[0][0]->supplier ?? '';
+            if (FlightBooking::supportsReserve($supplier) && is_array($booking_data)) {
+                $api_cred = TravelPartner::where('status', 'active')->where('supplier_type', 'flight')->get()
+                    ->first(fn ($p) => $p->apiSlug() === 'amadeus_quick_connect');
+                if ($api_cred) {
+                    try {
+                        $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(60)
+                            ->post(url('/') . '/api/' . $api_cred->apiSlug() . '/flight_price', $this->supplierCredentials($api_cred) + ['flight_offers' => [$booking_data]])
+                            ->json() ?? [];
+                    } catch (\Throwable $e) {
+                        $rep = ['success' => false, 'message' => $e->getMessage()];
+                    }
+                    $priced = $rep['data']['data']['flightOffers'][0] ?? null;
+                    if (empty($rep['success']) || !$priced) {
+                        $err = $rep['data']['errors'][0]['detail'] ?? $rep['message'] ?? '';
+                        return $this->show_error('general', [
+                            'error_details' => 'This fare is no longer available with the airline' . ($err ? ' (' . $err . ')' : '') . '. Please go back, search again and choose another flight.',
+                        ]);
+                    }
+                    $booking_data = $priced;
+                }
+            }
+
+            // PKFARE: PrecisePricing confirms the fare live; the checkout then shows and charges
+            // the priced total (it can differ from the search price).
+            if ($supplier === 'pkfare' && is_array($booking_data)) {
+                $api_cred = TravelPartner::where('status', 'active')->where('supplier_type', 'flight')->get()
+                    ->first(fn ($p) => $p->apiSlug() === 'pkfare');
+                try {
+                    $rep = $api_cred ? (Http::withHeaders(['Accept' => 'application/json'])->timeout(70)
+                        ->post(url('/') . '/api/pkfare/flight_price', $this->supplierCredentials($api_cred) + ['booking_data' => json_encode($booking_data)])
+                        ->json() ?? []) : ['message' => 'PKFARE is not active.'];
+                } catch (\Throwable $e) {
+                    $rep = ['success' => false, 'message' => $e->getMessage()];
+                }
+                if (empty($rep['success']) || empty($rep['data']['priced'])) {
+                    return $this->show_error('general', [
+                        'error_details' => 'This fare is no longer available with the airline' . (!empty($rep['message']) ? ' (' . $rep['message'] . ')' : '') . '. Please go back, search again and choose another flight.',
+                    ]);
+                }
+                $booking_data = $rep['data'];
+                foreach ($route->segments as $leg) {
+                    foreach ($leg as $seg) {
+                        $seg->price = $booking_data['amount'];
+                        $seg->currency = $booking_data['currency'] ?? $seg->currency;
+                    }
+                }
+            }
+
             $countries = Location::select('country', 'country_code')->distinct()->orderBy('country', 'asc')->get();
 
             $agentWallet = auth()->check() && auth()->user()->isAgent() ? auth()->user()->wallet : null;
@@ -550,9 +601,9 @@ private function toYmdFormat($date)
             $walletDisplayBalance  = null;
             if ($agentWallet) {
                 $activeCurrency        = activeCurrency();
-                $walletDisplayCurrency = $activeCurrency->currency_name ?? walletCurrency($agentWallet);
+                $walletDisplayCurrency = $activeCurrency->currency_name ?? ($agentWallet->currency ?? 'PKR');
                 $walletDisplayBalance  = $activeCurrency
-                    ? convertCurrency($agentWallet->balance, walletCurrency($agentWallet), $walletDisplayCurrency)
+                    ? convertCurrency($agentWallet->balance, $agentWallet->currency ?? 'PKR', $walletDisplayCurrency)
                     : $agentWallet->balance;
             }
 
@@ -724,7 +775,7 @@ private function toYmdFormat($date)
             }
             $bookingAmount = (float) str_replace(',', '', $price);
             $agentWallet   = AgentWallet::where('agent_id', $agentId)->first();
-            $walletCurrency = walletCurrency($agentWallet);
+            $walletCurrency = $agentWallet->currency ?? 'PKR';
 
             $bookingAmountInWalletCurrency = $walletCurrency !== $currency
                 ? convertCurrency($bookingAmount, $currency, $walletCurrency)
@@ -791,6 +842,9 @@ private function toYmdFormat($date)
 
                 if (!empty($customerEmail)) {
 
+                    // Resend API key
+                    $apiKey = Setting::getValue('resend_api_key', 'email');
+                    config(['services.resend.key' => $apiKey]);
 
                     $senderEmail  = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
                     $senderName   = getSetting('sender_name', 'email', 'Travel Booking Panel');
@@ -800,7 +854,7 @@ private function toYmdFormat($date)
                         'booking_ref' => $booking->booking_code_ref
                     ]);
 
-                    MailService::send([
+                    Resend::emails()->send([
                         'from'    => "{$senderName} <{$senderEmail}>",
                         'to'      => [$customerEmail],
                         'subject' => "Your Flight Booking Invoice - {$booking->booking_code_ref}",
@@ -865,7 +919,11 @@ private function toYmdFormat($date)
         && !in_array($booking->booking_payment_state, ['paid', 'refunded'], true)
         && $gateway !== '' && view()->exists("gateways.$gateway");
 
-    return view('flight.invoice', compact('booking', 'canPay'));
+    // B2B: a reserved booking made with the agent wallet → Issue Ticket pays from the wallet
+    $walletIssue = $booking->isReserved() && $gateway === 'agent_wallet'
+        && auth()->check() && auth()->user()->isAgent() && (int) $booking->agent_id === (int) auth()->id();
+
+    return view('flight.invoice', compact('booking', 'canPay', 'walletIssue'));
 }
 
 
@@ -898,6 +956,9 @@ private function toYmdFormat($date)
             }
 
 
+            // 🔑 Same API key logic as test email
+            $apiKey = Setting::getValue('resend_api_key', 'email');
+            config(['services.resend.key' => $apiKey]);
 
             $senderEmail = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
             $senderName  = getSetting('sender_name', 'email', 'Travel Booking Panel');
@@ -907,7 +968,7 @@ private function toYmdFormat($date)
                 'booking_ref' => $booking->booking_code_ref
             ]);
 
-            $result = MailService::send([
+            $result = Resend::emails()->send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$customerEmail],
                 'subject' => "Your Flight Booking Invoice - {$booking->booking_code_ref}",
@@ -1168,6 +1229,66 @@ private function toYmdFormat($date)
      * Cancel a reserved (PNR, unpaid, not ticketed) Amadeus Quick Connect booking:
      * DELETE the supplier order, then mark the booking cancelled.
      */
+    /**
+     * B2B "Issue Ticket" on a reserved booking: debit the agent wallet, then issue the ticket.
+     */
+    public function walletIssueTicket($booking_ref)
+    {
+        $booking = FlightBooking::where('booking_code_ref', $booking_ref)->firstOrFail();
+        $back = redirect()->route('flight.invoice', ['booking_ref' => $booking_ref]);
+        $user = auth()->user();
+
+        if (!$user || !$user->isAgent() || (int) $booking->agent_id !== (int) $user->id) {
+            abort(403);
+        }
+        if (!$booking->isReserved()) {
+            return $back->with('error', 'This booking is not a reservation waiting for a ticket.');
+        }
+
+        $lock = \Illuminate\Support\Facades\Cache::store('file')->lock('flight_wallet_issue_' . $booking_ref, 60);
+        if (!$lock->get()) {
+            return $back;
+        }
+        try {
+            $booking->refresh();
+            if ($booking->booking_payment_state !== 'paid') {
+                $wallet   = AgentWallet::where('agent_id', $user->id)->first();
+                $currency = $booking->booking_currency_origin ?: 'USD';
+                $amount   = (float) str_replace(',', '', (string) $booking->booking_fare_base);
+                $walletCurrency = $wallet->currency ?? 'PKR';
+                $debit = $walletCurrency !== $currency ? convertCurrency($amount, $currency, $walletCurrency) : $amount;
+
+                if (!$wallet || !$wallet->hasSufficientBalance($debit)) {
+                    return $back->with('error', 'Insufficient wallet balance to issue this ticket. Please top up your wallet first.');
+                }
+                $wallet->debit(
+                    amount:      $debit,
+                    note:        'Flight ticket #' . $booking->booking_code_ref,
+                    performedBy: $user->id,
+                    bookingType: 'flight',
+                    bookingId:   $booking->id,
+                    reference:   $booking->booking_code_ref,
+                );
+                $booking->update(['booking_payment_state' => 'paid', 'booking_payment_gateway' => 'agent_wallet']);
+            }
+        } finally {
+            $lock->release();
+        }
+
+        session(['flight_issue_' . $booking_ref => true]);
+        return redirect()->route('flight.reservation.issue', ['booking_ref' => $booking_ref]);
+    }
+
+    /** Skeleton page + ticket issuance after the wallet payment above. */
+    public function issueReserved($booking_ref)
+    {
+        $booking = FlightBooking::where('booking_code_ref', $booking_ref)->first();
+        if (!$booking || !session('flight_issue_' . $booking_ref)) {
+            abort(404, 'Booking not found');
+        }
+        return $this->confirmWithSupplier($booking, false, 'agent_wallet');
+    }
+
     public function cancelReservation($booking_ref)
     {
         $booking = FlightBooking::where('booking_code_ref', $booking_ref)->first();
@@ -1273,6 +1394,16 @@ private function toYmdFormat($date)
             ])->values()->all();
 
         $ok = ($rep['success'] ?? false) && $tickets;
+
+        // Office may not ticket this validating carrier → remember it so its fares stop showing in search
+        $errText = strtoupper(json_encode($rep['data']['errors'] ?? $rep['message'] ?? ''));
+        if (!$ok && str_contains($errText, 'PROHIBITED TICKETING CARRIER')) {
+            $resp = $booking->booking_response_json;
+            while (is_string($resp)) { $resp = json_decode($resp, true); }
+            $offer = $resp['data']['flightOffers'][0] ?? (is_string($booking->booking_data) ? json_decode($booking->booking_data, true) : (array) $booking->booking_data);
+            \App\Http\Controllers\API\Flights\AmadeusQuickConnectController::addProhibitedCarrier($offer['validatingAirlineCodes'][0] ?? null);
+        }
+
         $booking->update([
             'booking_order_id'        => $orderId,
             'booking_ticket_response' => $rep,
