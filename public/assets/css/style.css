@@ -22504,3 +22504,28 @@ body.view-invoice,
 /* 404: globe drawn in the website theme colour */
 :where(.view-404) .e404-globe { color: var(--site-primary); }
 :where(.view-404) .e404-globe-bg { fill: color-mix(in srgb, var(--site-primary) 10%, #fff); }
+
+/* Invoice: B2B Issue Ticket when the agent wallet is short */
+.inv-pay-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.inv-wallet-low {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid #FECACA;
+    border-radius: 10px;
+    background: #FEF2F2;
+    color: #B91C1C;
+    font-size: 13px;
+    line-height: 1.45;
+}
+.inv-wallet-low > i {
+    margin-top: 2px;
+}
+.inv-wallet-low b {
+    display: block;
+}

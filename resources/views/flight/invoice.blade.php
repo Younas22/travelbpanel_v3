@@ -322,11 +322,21 @@
                     <!-- Pay Now only while the booking can still be paid through its gateway -->
                     <div class="inv-pay" data-html2canvas-ignore>
                         @if($walletIssue)
-                            <form method="post" action="{{ route('flight.reservation.wallet_issue', ['booking_ref' => $booking->booking_code_ref]) }}" id="invPayForm" onsubmit="this.querySelector('button').disabled = true; this.querySelector('span').textContent = 'Issuing…';">
+                            <form method="post" action="{{ route('flight.reservation.wallet_issue', ['booking_ref' => $booking->booking_code_ref]) }}" id="invPayForm">
                                 @csrf
-                                <button type="submit" class="inv-pay-btn"><i class="fas fa-ticket"></i> <span>Issue Ticket</span></button>
+                                <button type="submit" class="inv-pay-btn" @if($walletShort) disabled aria-disabled="true" @endif><i class="fas fa-ticket"></i> <span>Issue Ticket</span></button>
                             </form>
-                            <p class="inv-secure"><i class="fas fa-wallet"></i> The fare is paid from your agent wallet, then the e-ticket for PNR <b dir="ltr">{{ $pnr }}</b> is issued.</p>
+                            @if($walletShort)
+                                <div class="inv-wallet-low" role="alert">
+                                    <i class="fas fa-wallet"></i>
+                                    <div>
+                                        <b>Insufficient wallet balance</b>
+                                        <span>Your wallet has {{ $walletShort['currency'] }} {{ number_format($walletShort['balance'], 2) }}, the ticket needs {{ $walletShort['currency'] }} {{ number_format($walletShort['required'], 2) }}. Please top up your wallet to issue the ticket.</span>
+                                    </div>
+                                </div>
+                            @else
+                                <p class="inv-secure"><i class="fas fa-wallet"></i> The fare is paid from your agent wallet, then the e-ticket for PNR <b dir="ltr">{{ $pnr }}</b> is issued.</p>
+                            @endif
                         @endif
                         @if($canPay || $walletIssue)
                             @unless($walletIssue)

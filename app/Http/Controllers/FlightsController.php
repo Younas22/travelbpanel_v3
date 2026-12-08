@@ -921,7 +921,25 @@ private function toYmdFormat($date)
     $walletIssue = $booking->isReserved() && $gateway === 'agent_wallet'
         && auth()->check() && auth()->user()->isAgent() && (int) $booking->agent_id === (int) auth()->id();
 
-    return view('flight.invoice', compact('booking', 'canPay', 'walletIssue'));
+    // Issue Ticket is only possible when the wallet covers the fare (both in the wallet's currency)
+    $walletShort = null;
+    if ($walletIssue) {
+        $wallet = AgentWallet::where('agent_id', auth()->id())->first();
+        $walletCurrency = walletCurrency($wallet);
+        $fareCurrency = $booking->booking_currency_origin ?: 'USD';
+        $fare = (float) str_replace(',', '', (string) $booking->booking_fare_base);
+        $need = $walletCurrency !== $fareCurrency ? convertCurrency($fare, $fareCurrency, $walletCurrency) : $fare;
+        if (!$wallet || !$wallet->hasSufficientBalance($need)) {
+            $show = activeCurrency()->currency_name ?? $walletCurrency;
+            $walletShort = [
+                'currency' => $show,
+                'balance'  => $wallet ? convertCurrency((float) $wallet->balance, $walletCurrency, $show) : 0,
+                'required' => convertCurrency($fare, $fareCurrency, $show),
+            ];
+        }
+    }
+
+    return view('flight.invoice', compact('booking', 'canPay', 'walletIssue', 'walletShort'));
 }
 
 
