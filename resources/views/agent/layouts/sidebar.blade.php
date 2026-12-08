@@ -48,7 +48,7 @@
             @if($agent->wallet)
                 @php
                     $sbActiveCurrency = activeCurrency();
-                    $sbWalletCurrency = $agent->wallet->currency ?? 'PKR';
+                    $sbWalletCurrency = walletCurrency($agent->wallet);
                     $sbDisplayCurrency = $sbActiveCurrency->currency_name ?? $sbWalletCurrency;
                     $sbWalletBalance = $sbActiveCurrency
                         ? convertCurrency($agent->wallet->balance, $sbWalletCurrency, $sbDisplayCurrency)

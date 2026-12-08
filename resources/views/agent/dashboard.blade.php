@@ -22,7 +22,7 @@
 
 @php
     $dhActiveCurrency = activeCurrency();
-    $dhWalletCurrency = $wallet?->currency ?? 'PKR';
+    $dhWalletCurrency = walletCurrency($wallet);
     $dhDisplayCurrency = $dhActiveCurrency->currency_name ?? $dhWalletCurrency;
     $dhToDisplay = fn($amt) => $dhActiveCurrency ? convertCurrency($amt ?? 0, $dhWalletCurrency, $dhDisplayCurrency) : ($amt ?? 0);
     $dhWalletBalance = $dhToDisplay($wallet?->balance);

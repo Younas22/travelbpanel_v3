@@ -62,7 +62,7 @@ class AgentWalletController extends Controller
             currency:      $request->currency,
         );
 
-        return back()->with('success', $wallet->currency . ' ' . number_format($request->amount, 2) . ' added to wallet.');
+        return back()->with('success', walletCurrency($wallet) . ' ' . number_format($request->amount, 2) . ' added to wallet.');
     }
 
     public function debit(Request $request, User $agent)
@@ -91,7 +91,7 @@ class AgentWalletController extends Controller
             performedBy: auth()->id(),
         );
 
-        return back()->with('success', $wallet->currency . ' ' . number_format($request->amount, 2) . ' deducted from wallet.');
+        return back()->with('success', walletCurrency($wallet) . ' ' . number_format($request->amount, 2) . ' deducted from wallet.');
     }
 
     public function zero(Request $request, User $agent)

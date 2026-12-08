@@ -5,7 +5,7 @@
 
 @php
     $activeCurrency = activeCurrency();
-    $walletCurrency = $wallet?->currency ?? 'PKR';
+    $walletCurrency = walletCurrency($wallet);
     $displayCurrency = $activeCurrency->currency_name ?? $walletCurrency;
     $toDisplay = fn($amt) => $activeCurrency ? convertCurrency($amt ?? 0, $walletCurrency, $displayCurrency) : ($amt ?? 0);
 @endphp

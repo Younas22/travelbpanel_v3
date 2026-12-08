@@ -97,7 +97,7 @@ class WalletController extends Controller
         // admin's approve flow, which credits $topupRequest->amount as-is —
         // always deals in the wallet's own currency. Convert once here so
         // storage stays consistent no matter what currency was on screen.
-        $walletCurrency  = $agent->wallet?->currency ?? 'PKR';
+        $walletCurrency  = walletCurrency($agent->wallet);
         $activeCurrency  = activeCurrency();
         $enteredCurrency = $activeCurrency->currency_name ?? $walletCurrency;
         $amount = $enteredCurrency !== $walletCurrency

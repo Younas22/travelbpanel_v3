@@ -550,9 +550,9 @@ private function toYmdFormat($date)
             $walletDisplayBalance  = null;
             if ($agentWallet) {
                 $activeCurrency        = activeCurrency();
-                $walletDisplayCurrency = $activeCurrency->currency_name ?? ($agentWallet->currency ?? 'PKR');
+                $walletDisplayCurrency = $activeCurrency->currency_name ?? walletCurrency($agentWallet);
                 $walletDisplayBalance  = $activeCurrency
-                    ? convertCurrency($agentWallet->balance, $agentWallet->currency ?? 'PKR', $walletDisplayCurrency)
+                    ? convertCurrency($agentWallet->balance, walletCurrency($agentWallet), $walletDisplayCurrency)
                     : $agentWallet->balance;
             }
 
@@ -724,7 +724,7 @@ private function toYmdFormat($date)
             }
             $bookingAmount = (float) str_replace(',', '', $price);
             $agentWallet   = AgentWallet::where('agent_id', $agentId)->first();
-            $walletCurrency = $agentWallet->currency ?? 'PKR';
+            $walletCurrency = walletCurrency($agentWallet);
 
             $bookingAmountInWalletCurrency = $walletCurrency !== $currency
                 ? convertCurrency($bookingAmount, $currency, $walletCurrency)
