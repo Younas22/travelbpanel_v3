@@ -194,7 +194,9 @@
                                     @php
                                         // AQC needs only the API key + secret (grant_type is fixed in the API controller); both are always shown
                                         $isAqc = str_starts_with($supplierSlug, 'amadeus_quick_connect');
-                                        $credSlots = $isAqc ? 2 : 6;
+                                        // PKFare: Partner ID, Key ID and Secret, always shown
+                                        $isPkfare = $supplierSlug === 'pkfare';
+                                        $credSlots = $isAqc ? 2 : ($isPkfare ? 3 : 6);
                                     @endphp
                                     @for($i = 1; $i <= $credSlots; $i++)
                                         @php
@@ -213,10 +215,11 @@
                                             $credVal = old("api_credential_{$i}", $shownStored);
                                             $hasVal = $credVal !== null && $credVal !== '';
                                         @endphp
-                                        <div class="tbp-partner-edit-field tbp-partner-edit-cred-slot" data-cred-index="{{ $i }}" @unless($hasVal || $isAqc) hidden @endunless>
+                                        <div class="tbp-partner-edit-field tbp-partner-edit-cred-slot" data-cred-index="{{ $i }}" @unless($hasVal || $isAqc || $isPkfare) hidden @endunless>
                                             @php $credLabels = match (true) {
                                                 $supplierSlug === 'webbeds' => [1 => 'Username', 2 => 'Password', 3 => 'ID'],
                                                 $isAqc => [1 => 'API Key', 2 => 'API Secret'],
+                                                $isPkfare => [1 => 'Partner ID', 2 => 'Key ID', 3 => 'Secret'],
                                                 $supplierSlug === 'duffel' => [1 => 'Token'],
                                                 default => [],
                                             }; @endphp
