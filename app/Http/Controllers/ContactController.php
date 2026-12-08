@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ContactMessage;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
+use App\Services\MailService;
 use Illuminate\Support\Facades\Validator;
 
 class ContactController extends Controller
@@ -73,17 +73,13 @@ class ContactController extends Controller
     private function sendAdminNotification($contactMessage)
     {
         try {
-            // Get dynamic settings
-            $sender_email = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
-            $sender_name = getSetting('sender_name', 'email', 'Travel Booking Panel');
-            $contact_email = getSetting('contact_email', 'contact', 'support@travelbookingpanel.com');
-
-            Mail::send([], [], function ($message) use ($contactMessage, $sender_email, $sender_name, $contact_email) {
-                $message->to($contact_email)
-                        ->from($sender_email, $sender_name)
-                        ->subject('New Contact Form Submission - ' . $contactMessage->subject)
-                        ->html($this->getAdminEmailHtml($contactMessage));
-            });
+            // To the site's contact email; replying goes straight to the visitor
+            MailService::send([
+                'to'       => [getSetting('contact_email', 'contact', '')],
+                'reply_to' => [$contactMessage->email],
+                'subject'  => 'New Contact Form Submission - ' . $contactMessage->subject,
+                'html'     => $this->getAdminEmailHtml($contactMessage),
+            ]);
 
             \Log::info('Admin notification email sent successfully');
         } catch (\Exception $e) {
@@ -94,17 +90,13 @@ class ContactController extends Controller
     private function sendCustomerConfirmation($contactMessage)
     {
         try {
-            // Get dynamic settings
-            $sender_email = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
-            $sender_name = getSetting('sender_name', 'email', 'Travel Booking Panel');
             $businessName = getSetting('business_name', 'main', 'Travel Booking Panel');
 
-            Mail::send([], [], function ($message) use ($contactMessage, $sender_email, $sender_name, $businessName) {
-                $message->to($contactMessage->email)
-                        ->from($sender_email, $sender_name)
-                        ->subject('Thank You for Contacting ' . $businessName)
-                        ->html($this->getCustomerEmailHtml($contactMessage));
-            });
+            MailService::send([
+                'to'      => [$contactMessage->email],
+                'subject' => 'Thank You for Contacting ' . $businessName,
+                'html'    => $this->getCustomerEmailHtml($contactMessage),
+            ]);
 
             \Log::info('Customer confirmation email sent successfully');
         } catch (\Exception $e) {

@@ -11,7 +11,7 @@ use App\Models\Location;
 use App\Models\PaymentGateways;
 use App\Models\AgentWallet;
 use Illuminate\Http\Request;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
@@ -639,7 +639,6 @@ class TourController extends Controller
         }
 
         try {
-            config(['services.resend.key' => Setting::getValue('resend_api_key', 'email')]);
             $senderEmail = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
             $senderName = getSetting('sender_name', 'email', 'Travel Booking Panel');
             $businessName = getSetting('business_name', 'main', 'Travel Booking Panel');
@@ -660,7 +659,7 @@ class TourController extends Controller
                 ],
             ])->render();
 
-            $result = Resend::emails()->send([
+            $result = MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$email],
                 'subject' => t('tourinvoice.emailSubject') . ' - ' . $booking->booking_code_ref,

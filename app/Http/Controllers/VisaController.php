@@ -5,7 +5,7 @@ use App\Models\VisaRequest;
 use App\Models\Location;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 
 class VisaController extends Controller
 {
@@ -353,9 +353,9 @@ class VisaController extends Controller
         </html>';
 
         try {
-            Resend::emails()->send([
+            MailService::send([
                 'from' => "{$sender_name} <{$sender_email}>",
-                'to' => ['amdglobal62@gmail.com'],
+                'to' => [$contactEmail],
                 'subject' => 'New ' . $visaTypeText . ' Application - ' . $visaRequest->first_name . ' ' . $visaRequest->surname,
                 'html' => $html,
             ]);

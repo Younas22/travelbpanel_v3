@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 
 /**
  * Self-service password reset for agent and user accounts. Admin accounts
@@ -141,14 +141,10 @@ class ForgotPasswordController extends Controller
                 </div>
             </div>";
 
-            $apiKey = Setting::getValue('resend_api_key', 'email');
-            if ($apiKey) {
-                config(['services.resend.key' => $apiKey]);
-            }
 
             \Log::info('Password reset email sending', ['to' => $user->email]);
 
-            Resend::emails()->send([
+            MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$user->email],
                 'subject' => "Reset Your Password – {$businessName}",

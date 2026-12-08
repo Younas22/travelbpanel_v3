@@ -14,7 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use App\Models\Setting;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 
 class AgentController extends Controller
 {
@@ -252,7 +252,15 @@ class AgentController extends Controller
     public function destroy(User $agent)
     {
         $this->ensureAgent($agent);
-        $agent->delete();
+
+        try {
+            $agent->delete();
+        } catch (\Illuminate\Database\QueryException $e) {
+            // something still points at this agent: say so instead of an error page
+            \Log::error('Agent delete failed', ['agent' => $agent->id, 'error' => $e->getMessage()]);
+            return back()->with('error', 'This agent cannot be deleted because other records still use it. You can deactivate the agent instead.');
+        }
+
         return redirect()->route('admin.agents.index')->with('success', 'Agent deleted.');
     }
 
@@ -350,17 +358,13 @@ class AgentController extends Controller
                 </div>
             </div>";
 
-            $apiKey = Setting::getValue('resend_api_key', 'email');
-            if ($apiKey) {
-                config(['services.resend.key' => $apiKey]);
-            }
 
             \Log::info('Agent approval email sending', [
                 'from' => $senderEmail . ' (' . $senderName . ')',
                 'to'   => $agent->email . ' (' . $agent->full_name . ')',
             ]);
 
-            Resend::emails()->send([
+            MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$agent->email],
                 'subject' => "Your Agent Account Has Been Approved – {$businessName}",
@@ -412,17 +416,13 @@ class AgentController extends Controller
                 </div>
             </div>";
 
-            $apiKey = Setting::getValue('resend_api_key', 'email');
-            if ($apiKey) {
-                config(['services.resend.key' => $apiKey]);
-            }
 
             \Log::info('Agent rejection email sending', [
                 'from' => $senderEmail . ' (' . $senderName . ')',
                 'to'   => $agent->email . ' (' . $agent->full_name . ')',
             ]);
 
-            Resend::emails()->send([
+            MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$agent->email],
                 'subject' => "Your Agent Account Application – {$businessName}",

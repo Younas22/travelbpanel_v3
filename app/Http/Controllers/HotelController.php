@@ -13,7 +13,7 @@ use App\Models\Location;
 use App\Models\PaymentGateways;
 use App\Models\AgentWallet;
 use App\Models\Setting;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Validator;
@@ -1123,7 +1123,6 @@ class HotelController extends Controller
         }
 
         try {
-            config(['services.resend.key' => Setting::getValue('resend_api_key', 'email')]);
             $senderEmail = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
             $senderName = getSetting('sender_name', 'email', 'Travel Booking Panel');
             $businessName = getSetting('business_name', 'main', 'Travel Booking Panel');
@@ -1135,7 +1134,7 @@ class HotelController extends Controller
                 'invoiceUrl'   => route('hotel.invoice', ['booking_ref' => $booking->booking_code_ref]),
             ])->render();
 
-            $result = Resend::emails()->send([
+            $result = MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$email],
                 'subject' => t('hotelinvoice.emailSubject') . ' - ' . $booking->booking_code_ref,

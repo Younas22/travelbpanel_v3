@@ -12,7 +12,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 
 class BookingController extends Controller
 {
@@ -970,9 +970,6 @@ public function update(Request $request, $type, $id)
         if (!empty($customerEmail) && $customerEmail !== 'N/A') {
 
             try {
-                // Resend API
-                $apiKey = Setting::getValue('resend_api_key', 'email');
-                config(['services.resend.key' => $apiKey]);
 
                 $senderEmail = getSetting('sender_email', 'email', 'noreply@travelbookingpanel.com');
                 $senderName  = getSetting('sender_name', 'email', 'Travel Booking Panel');
@@ -990,7 +987,7 @@ public function update(Request $request, $type, $id)
                     'umrah' => route('umrah.invoice', ['bookingRef' => $bookingRef]),
                 };
 
-                Resend::emails()->send([
+                MailService::send([
                     'from' => "{$senderName} <{$senderEmail}>",
                     'to' => [$customerEmail],
                     'subject' => "Booking {$statusText} - {$bookingRef}",

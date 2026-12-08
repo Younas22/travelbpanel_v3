@@ -19,7 +19,8 @@ return [
     ],
 
     'resend' => [
-        'key' => env('RESEND_KEY'),
+        // filled from Admin → Settings → Email at boot (App\Providers\EmailServiceProvider), never from .env
+        'key' => null,
     ],
 
     'ses' => [

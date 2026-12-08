@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 
 class AuthController extends Controller
 {
@@ -129,17 +129,13 @@ class AuthController extends Controller
                 </div>
             </div>";
 
-            $apiKey = Setting::getValue('resend_api_key', 'email');
-            if ($apiKey) {
-                config(['services.resend.key' => $apiKey]);
-            }
 
             \Log::info('Agent welcome email sending', [
                 'from' => $senderEmail . ' (' . $senderName . ')',
                 'to'   => $agent->email . ' (' . $agent->full_name . ')',
             ]);
 
-            Resend::emails()->send([
+            MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$agent->email],
                 'subject' => "Welcome to {$businessName}!",

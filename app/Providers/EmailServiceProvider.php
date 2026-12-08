@@ -12,14 +12,27 @@ class EmailServiceProvider extends ServiceProvider
         //
     }
 
+    /**
+     * Mail settings come only from Admin → Settings → Email (not .env), for
+     * App\Services\MailService and for Laravel's own mailer alike.
+     */
     public function boot(): void
     {
-        if (\Schema::hasTable('settings')) {
-            $apiKey = \App\Models\Setting::getValue('resend_api_key', 'email');
-            if ($apiKey) {
-                config(['services.resend.key' => $apiKey]);
+        try {
+            if (!\Schema::hasTable('settings')) {
+                return;
             }
+            $mail = \App\Services\MailService::settings();
+        } catch (\Throwable $e) {
+            return; // no database yet (install / CLI)
         }
+
+        config([
+            'services.resend.key' => $mail['key'] ?: null,
+            'mail.default'        => 'resend',
+            'mail.from.address'   => $mail['email'] ?: null,
+            'mail.from.name'      => $mail['name'] ?: null,
+        ]);
     }
 
 }

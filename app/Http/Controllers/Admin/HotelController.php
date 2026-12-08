@@ -12,7 +12,7 @@ use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 
 class HotelController extends Controller
 {
@@ -410,12 +410,8 @@ class HotelController extends Controller
                 </div>
             </div>";
 
-            $apiKey = Setting::getValue('resend_api_key', 'email');
-            if ($apiKey) {
-                config(['services.resend.key' => $apiKey]);
-            }
 
-            Resend::emails()->send([
+            MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$agent->email],
                 'subject' => "Your Hotel Has Been Approved – {$businessName}",
@@ -462,12 +458,8 @@ class HotelController extends Controller
                 </div>
             </div>";
 
-            $apiKey = Setting::getValue('resend_api_key', 'email');
-            if ($apiKey) {
-                config(['services.resend.key' => $apiKey]);
-            }
 
-            Resend::emails()->send([
+            MailService::send([
                 'from'    => "{$senderName} <{$senderEmail}>",
                 'to'      => [$agent->email],
                 'subject' => "Your Hotel Submission Update – {$businessName}",

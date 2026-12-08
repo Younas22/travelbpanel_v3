@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\PaymentGateways;
 use Illuminate\Http\Request;
-use Resend\Laravel\Facades\Resend;
+use App\Services\MailService;
 use Illuminate\Support\Facades\Http;
 
 class SettingController extends Controller
@@ -430,10 +430,8 @@ public function sendTestEmail(Request $request)
     }
 
     try {
-        // Configure Resend temporarily
-        config(['services.resend.key' => $apiKey]);
 
-        $result = Resend::emails()->send([
+        $result = MailService::send([
             'from' => "{$senderName} <{$senderEmail}>",
             'to' => [$request->test_email],
             'subject' => $senderName.' Email Test - Configuration Successful',
