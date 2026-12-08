@@ -269,9 +269,13 @@ class AgentController extends Controller
         $this->ensureAgent($agent);
         $agent->approveAgent(auth()->id());
 
-        // Issue a fresh, known password so the credentials we email are
-        // guaranteed to work, rather than assuming the agent still
-        // remembers whatever they typed at self-registration.
+        // Signed up at /agent/register with their own password: they keep it.
+        // Otherwise issue a fresh password and email it with the approval.
+        if ($agent->own_password) {
+            $this->sendAgentApprovalEmail($agent, null);
+            return back()->with('success', 'Agent approved successfully. The agent logs in with the password they chose at sign-up; approval email sent to ' . $agent->email . '.');
+        }
+
         $plainPassword = Str::password(12, symbols: false);
         $agent->update(['password' => Hash::make($plainPassword)]);
 
@@ -319,7 +323,7 @@ class AgentController extends Controller
 
     // ─── Private Helpers ──────────────────────────────────────────────────────
 
-    private function sendAgentApprovalEmail(User $agent, string $plainPassword): void
+    private function sendAgentApprovalEmail(User $agent, ?string $plainPassword): void
     {
         try {
             $senderEmail  = getSetting('sender_email', 'email', 'contact@travelbookingpanel.com');
@@ -331,6 +335,13 @@ class AgentController extends Controller
             $logoHtml = $businessLogo
                 ? "<img src='{$businessLogo}' alt='{$businessName}' style='max-height:40px;margin-bottom:10px;'><br>"
                 : '';
+
+            // new password only when one was issued; otherwise the one chosen at sign-up
+            $passwordHtml = $plainPassword !== null
+                ? "<p style='font-size:14px;color:#333;margin:4px 0;'>Password: <strong style='font-family:monospace;font-size:15px;'>{$plainPassword}</strong></p>
+                        <p style='font-size:12px;color:#888;margin:10px 0 0;'>For your security, please log in and change this password as soon as possible.</p>"
+                : "<p style='font-size:14px;color:#333;margin:4px 0;'>Password: the password you chose when you signed up.</p>
+                        <p style='font-size:12px;color:#888;margin:10px 0 0;'>Forgot it? Use “Forgot password” on the login page to set a new one.</p>";
 
             $html = "
             <div style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#fff;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;'>
@@ -345,8 +356,7 @@ class AgentController extends Controller
                     <div style='background:#f6fbff;border:1px solid #cfe9fb;border-radius:6px;padding:18px 20px;margin:20px 0;'>
                         <p style='font-size:14px;color:#333;margin:0 0 8px;'><strong>Your login credentials:</strong></p>
                         <p style='font-size:14px;color:#333;margin:4px 0;'>Email: <strong>{$agent->email}</strong></p>
-                        <p style='font-size:14px;color:#333;margin:4px 0;'>Password: <strong style='font-family:monospace;font-size:15px;'>{$plainPassword}</strong></p>
-                        <p style='font-size:12px;color:#888;margin:10px 0 0;'>For your security, please log in and change this password as soon as possible.</p>
+                        {$passwordHtml}
                     </div>
                     <div style='text-align:center;margin:32px 0;'>
                         <a href='{$loginUrl}' style='background:#0077BE;color:#fff;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:15px;'>Login to Agent Portal</a>

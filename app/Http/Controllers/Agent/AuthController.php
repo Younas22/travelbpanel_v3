@@ -50,6 +50,7 @@ class AuthController extends Controller
             'phone'           => $request->phone,
             'company_name'    => $request->company_name,
             'password'        => Hash::make($request->password),
+            'own_password'    => true, // kept on approval: no new password is issued
             'user_type'       => 'agent',
             'agent_code'      => User::generateAgentCode(),
             'approval_status' => 'pending',
