@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Agent;
 use App\Http\Controllers\Controller;
 use App\Models\AgentTopupRequest;
 use App\Models\AgentWalletTransaction;
+use App\Models\User;
+use App\Services\MailService;
 use Illuminate\Http\Request;
 
 class WalletController extends Controller
@@ -104,7 +106,7 @@ class WalletController extends Controller
             ? convertCurrency($request->amount, $enteredCurrency, $walletCurrency)
             : (float) $request->amount;
 
-        AgentTopupRequest::create([
+        $topup = AgentTopupRequest::create([
             'agent_id'       => $agent->id,
             'amount'         => $amount,
             'payment_method' => $request->payment_method,
@@ -113,8 +115,80 @@ class WalletController extends Controller
             'status'         => 'pending',
         ]);
 
+        $this->notifyAdminOfTopup($topup, $agent, (float) $request->amount, $enteredCurrency, $walletCurrency);
+
         return redirect()->route('agent.wallet.index')
                          ->with('success', 'Top-up request submitted. Admin will review shortly.');
+    }
+
+    /**
+     * Email the admin that an agent asked for a top-up: who, how much, how paid.
+     * Goes to the site's contact email (as other admin notices do), else to the
+     * admin accounts. A mail failure never blocks the request itself.
+     */
+    private function notifyAdminOfTopup(AgentTopupRequest $topup, User $agent, float $enteredAmount, string $enteredCurrency, string $walletCurrency): void
+    {
+        try {
+            $to = array_filter([getSetting('contact_email', 'contact', '')]);
+            if (! $to) {
+                $to = User::admins()->pluck('email')->filter()->all();
+            }
+            if (! $to) {
+                return;
+            }
+
+            $e = fn ($v) => e((string) $v);
+            $businessName = getSetting('business_name', 'main', 'Travel Booking Panel');
+            $agentName    = trim($agent->first_name . ' ' . $agent->last_name);
+            $walletAmount = $walletCurrency . ' ' . number_format($topup->amount, 2);
+            $amountLine   = $enteredCurrency !== $walletCurrency
+                ? $enteredCurrency . ' ' . number_format($enteredAmount, 2) . " (≈ {$walletAmount})"
+                : $walletAmount;
+            $reviewUrl = route('admin.topup.show', $topup);
+
+            $rows = [
+                'Agent'          => $agentName ?: $agent->email,
+                'Agent Code'     => $agent->agent_code ?: '—',
+                'Company'        => $agent->company_name ?: '—',
+                'Email'          => $agent->email,
+                'Amount'         => $amountLine,
+                'Payment Method' => $topup->payment_method,
+                'Note'           => $topup->note ?: '—',
+                'Payment Proof'  => $topup->payment_proof ? 'Attached (view in admin panel)' : 'Not attached',
+                'Submitted'      => $topup->created_at->format('d M Y, h:i A'),
+            ];
+            $rowsHtml = '';
+            foreach ($rows as $label => $value) {
+                $rowsHtml .= "<tr><td style='padding:8px 12px;color:#666;font-size:14px;border-bottom:1px solid #eee;width:40%;'>{$label}</td>"
+                    . "<td style='padding:8px 12px;color:#222;font-size:14px;border-bottom:1px solid #eee;font-weight:600;'>{$e($value)}</td></tr>";
+            }
+
+            $html = "
+            <div style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e0e0e0;border-radius:8px;overflow:hidden;'>
+                <div style='background:#0077BE;padding:20px 32px;'>
+                    <h2 style='color:#fff;margin:0;font-size:20px;'>New Wallet Top-up Request</h2>
+                </div>
+                <div style='padding:28px 32px;'>
+                    <p style='font-size:15px;color:#333;margin-top:0;'><strong>{$e($agentName ?: $agent->email)}</strong> has requested a wallet top-up of <strong>{$e($amountLine)}</strong>.</p>
+                    <table style='width:100%;border-collapse:collapse;margin:16px 0;'>{$rowsHtml}</table>
+                    <div style='text-align:center;margin:28px 0 8px;'>
+                        <a href='{$e($reviewUrl)}' style='background:#0077BE;color:#fff;padding:12px 32px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:15px;'>Review Request</a>
+                    </div>
+                </div>
+                <div style='background:#f5f5f5;padding:16px 32px;text-align:center;'>
+                    <p style='font-size:12px;color:#999;margin:0;'>© " . date('Y') . " {$e($businessName)}</p>
+                </div>
+            </div>";
+
+            MailService::send([
+                'to'       => array_values($to),
+                'reply_to' => [$agent->email],
+                'subject'  => "Top-up request: {$amountLine} from " . ($agentName ?: $agent->email),
+                'html'     => $html,
+            ]);
+        } catch (\Throwable $ex) {
+            \Log::error('Top-up admin notification failed: ' . $ex->getMessage(), ['topup_id' => $topup->id]);
+        }
     }
 
     public function dismissZeroNotice(AgentWalletTransaction $transaction)

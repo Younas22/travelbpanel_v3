@@ -45,6 +45,9 @@
     $currency = $__activeCurrency->currency_name ?? $fareCurrency;
     $fare = $__activeCurrency ? convertCurrency($farePrice, $fareCurrency, $currency) : $farePrice;
     $money = fn($v) => $currency . ' ' . number_format((float) $v, 2);
+    // Agent's own fee (stored per booking in the booking currency): fare + fee = total
+    $agentFee = (float) ($booking->agent_fee ?? 0) > 0 ? $booking->amountsIn($currency)['fee'] : 0;
+    $grandTotal = $fare + $agentFee;
 
     $logoUrl = fn($code) => 'https://assets.duffel.com/img/airlines/for-light-background/full-color-logo/' . $code . '.svg';
     $bagText = fn($raw) => ($raw === null || $raw === '') ? '—' : (is_numeric($raw) ? (int) $raw . ' PC' : (string) $raw);
@@ -304,13 +307,16 @@
                     </div>
 
                     <div class="inv-rows is-price">
-                        <div class="inv-row"><span>{{ t('flightinvoice.flightCharges') }}</span><b>{{ $money($fare) }}</b></div>
+                        <div class="inv-row"><span>{{ $agentFee > 0 ? t('flightinvoice.ticketAmount') : t('flightinvoice.flightCharges') }}</span><b>{{ $money($fare) }}</b></div>
                         <div class="inv-row is-sub"><span>{{ t('flightinvoice.taxesFees') }} <em>({{ t('hoteldetails.included_in_price') }})</em></span><b>{{ $money(0) }}</b></div>
+                        @if($agentFee > 0)
+                            <div class="inv-row"><span>{{ t('flightinvoice.serviceFee') }}</span><b>+ {{ $money($agentFee) }}</b></div>
+                        @endif
                     </div>
 
                     <div class="inv-total">
                         <span>{{ t('hotelinvoice.totalAmount') }}</span>
-                        <b>{{ $money($fare) }}</b>
+                        <b>{{ $money($grandTotal) }}</b>
                     </div>
 
                     <!-- Pay Now only while the booking can still be paid through its gateway -->

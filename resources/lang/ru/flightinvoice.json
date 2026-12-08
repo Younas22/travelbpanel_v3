@@ -56,5 +56,7 @@
     "adult": "Взрослый",
     "child": "Ребёнок",
     "infant": "Младенец",
-    "bookingpnr": "Номер PNR рейса"
+    "bookingpnr": "Номер PNR рейса",
+    "ticketAmount": "Стоимость билета",
+    "serviceFee": "Сервисный сбор"
 }

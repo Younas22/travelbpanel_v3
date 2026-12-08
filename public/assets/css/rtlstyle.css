@@ -337,8 +337,10 @@ body {
     color: var(--site-nbtn-text, #fff);
     opacity: .92;
     box-shadow: 0 8px 22px color-mix(in srgb, var(--site-primary) 35%, transparent);
-    background: var(--site-nbtn-hover-bg, var(--site-nbtn-bg, var(--site-primary)));
-    border-color: var(--site-nbtn-hover-bg, var(--site-nbtn-bg, var(--site-primary)));
+    /* stays solid on hover (the shared hover-bg is a light tint meant for the
+       outline Sign In button and would put white text on white) */
+    background: color-mix(in srgb, var(--site-nbtn-bg, var(--site-primary)) 88%, #000);
+    border-color: color-mix(in srgb, var(--site-nbtn-bg, var(--site-primary)) 88%, #000);
 }
 
 /* Logged-in account button + avatar */

@@ -33,10 +33,21 @@ class DashboardController extends Controller
 
         $stats['total'] = $stats['hotels'] + $stats['flights'] + $stats['tours'] + $stats['umrah'];
 
+        // Fees earned: the agent's own fee on paid, not-cancelled flight bookings,
+        // in the currency the dashboard shows (bookings store it in their own currency).
+        $feeCurrency = activeCurrency()->currency_name ?? walletCurrency($wallet);
+        $stats['fees_currency'] = $feeCurrency;
+        $stats['fees_earned'] = FlightBooking::where('agent_id', $agentId)
+            ->where('agent_fee', '>', 0)
+            ->where('booking_payment_state', 'paid')
+            ->whereNotIn('booking_status_flag', ['cancelled', 'refunded'])
+            ->get()
+            ->sum(fn ($b) => $b->amountsIn($feeCurrency)['fee']);
+
         // Recent bookings (merge all types)
-        $recentHotels  = HotelBooking::where('agent_id', $agentId)->latest()->take(3)->get()->map(fn($b) => array_merge($b->toArray(), ['booking_type' => 'hotel']));
-        $recentFlights = FlightBooking::where('agent_id', $agentId)->latest()->take(3)->get()->map(fn($b) => array_merge($b->toArray(), ['booking_type' => 'flight']));
-        $recentTours   = TourBooking::where('agent_id', $agentId)->latest()->take(3)->get()->map(fn($b) => array_merge($b->toArray(), ['booking_type' => 'tour']));
+        $recentHotels  = HotelBooking::where('agent_id', $agentId)->latest()->take(3)->get()->map(fn($b) => \App\Http\Controllers\Agent\BookingController::formatBooking($b, 'hotel'));
+        $recentFlights = FlightBooking::where('agent_id', $agentId)->latest()->take(3)->get()->map(fn($b) => \App\Http\Controllers\Agent\BookingController::formatBooking($b, 'flight'));
+        $recentTours   = TourBooking::where('agent_id', $agentId)->latest()->take(3)->get()->map(fn($b) => \App\Http\Controllers\Agent\BookingController::formatBooking($b, 'tour'));
 
         $recentBookings = collect(array_merge($recentHotels->all(), $recentFlights->all(), $recentTours->all()))
             ->sortByDesc('created_at')

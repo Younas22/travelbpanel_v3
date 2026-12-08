@@ -56,5 +56,7 @@
     "adult": "成人",
     "child": "儿童",
     "infant": "婴儿",
-    "bookingpnr": "航班 PNR 编号"
+    "bookingpnr": "航班 PNR 编号",
+    "ticketAmount": "机票金额",
+    "serviceFee": "服务费"
 }

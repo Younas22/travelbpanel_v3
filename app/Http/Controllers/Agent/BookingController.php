@@ -26,12 +26,13 @@ class BookingController extends Controller
             return redirect()->route('agent.bookings.index');
         }
 
-        $hotels  = $type === 'all' || $type === 'hotel'  ? HotelBooking::where('agent_id', $agentId)->latest()->get()->map(fn($b) => $this->formatBooking($b, 'hotel'))   : collect();
-        $flights = $type === 'all' || $type === 'flight' ? FlightBooking::where('agent_id', $agentId)->latest()->get()->map(fn($b) => $this->formatBooking($b, 'flight')) : collect();
-        $tours   = $type === 'all' || $type === 'tour'   ? TourBooking::where('agent_id', $agentId)->latest()->get()->map(fn($b) => $this->formatBooking($b, 'tour'))     : collect();
-        $umrah   = $type === 'all' || $type === 'umrah'  ? UmrahBooking::where('agent_id', $agentId)->latest()->get()->map(fn($b) => $this->formatBooking($b, 'umrah'))   : collect();
+        $hotels  = $type === 'all' || $type === 'hotel'  ? HotelBooking::where('agent_id', $agentId)->latest()->get()->map(fn($b) => self::formatBooking($b, 'hotel'))   : collect();
+        $flights = $type === 'all' || $type === 'flight' ? FlightBooking::where('agent_id', $agentId)->latest()->get()->map(fn($b) => self::formatBooking($b, 'flight')) : collect();
+        $tours   = $type === 'all' || $type === 'tour'   ? TourBooking::where('agent_id', $agentId)->latest()->get()->map(fn($b) => self::formatBooking($b, 'tour'))     : collect();
+        $umrah   = $type === 'all' || $type === 'umrah'  ? UmrahBooking::where('agent_id', $agentId)->latest()->get()->map(fn($b) => self::formatBooking($b, 'umrah'))   : collect();
 
-        $bookings = $hotels->merge($flights)->merge($tours)->merge($umrah)
+        // Plain collection: an empty Eloquent collection would try getKey() on these arrays.
+        $bookings = collect()->concat($hotels)->concat($flights)->concat($tours)->concat($umrah)
                            ->sortByDesc('created_at')
                            ->values();
 
@@ -54,7 +55,7 @@ class BookingController extends Controller
         return view('agent.bookings.show', compact('booking', 'type'));
     }
 
-    private function formatBooking($booking, string $type): array
+    public static function formatBooking($booking, string $type): array
     {
         $data = $booking->toArray();
 
@@ -109,6 +110,11 @@ class BookingController extends Controller
         $active = activeCurrency();
         $normalized['display_currency'] = $active->currency_name ?? $fareCurrency;
         $normalized['display_fare'] = $active ? convertCurrency($fare, $fareCurrency, $normalized['display_currency']) : $fare;
+
+        // The agent's own fee on flights (what they charge their client): ticket + fee = total
+        $fee = $type === 'flight' ? (float) ($data['agent_fee'] ?? 0) : 0.0;
+        $normalized['display_fee'] = $fee > 0 && $active ? convertCurrency($fee, $fareCurrency, $normalized['display_currency']) : $fee;
+        $normalized['display_total'] = (float) $normalized['display_fare'] + (float) $normalized['display_fee'];
 
         return array_merge($data, $normalized);
     }

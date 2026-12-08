@@ -56,5 +56,7 @@
     "passportExpiry": "Passport Expiry",
     "adult": "Adult",
     "child": "Child",
-    "infant": "Infant"
+    "infant": "Infant",
+    "ticketAmount": "Ticket Amount",
+    "serviceFee": "Service Fee"
 }

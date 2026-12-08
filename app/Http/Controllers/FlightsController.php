@@ -797,6 +797,7 @@ private function toYmdFormat($date)
             'booking_code_ref'         => date('YmdHis'),
             'booking_status_flag'      => 'pending',
             'booking_fare_base'        => str_replace(",", "", $price),
+            'agent_fee'                => $agentId ? auth()->user()->agentMarkupIn($currency) : null,
             'booking_adult_count'      => $get_traveller['adults'],
             'booking_child_count'      => $get_traveller['children'],
             'booking_infant_count'     => $get_traveller['infants'],

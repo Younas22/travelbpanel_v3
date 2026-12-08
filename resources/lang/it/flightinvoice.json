@@ -56,5 +56,7 @@
     "adult": "Adulto",
     "child": "Bambino",
     "infant": "Neonato",
-    "bookingpnr": "Numero PNR del volo"
+    "bookingpnr": "Numero PNR del volo",
+    "ticketAmount": "Importo biglietto",
+    "serviceFee": "Commissione di servizio"
 }

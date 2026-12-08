@@ -12,14 +12,22 @@
     $commission = $isFixed ? $money($agent->commission_rate ?? 0) : rtrim(rtrim(number_format((float) ($agent->commission_rate ?? 0), 2), '0'), '.') . '%';
 
     // Recent activity: latest wallet movements plus the account creation event.
-    $activity = \App\Models\AgentWalletTransaction::byAgent($agent->id)->latest()->take(5)->get()
-        ->map(fn ($t) => [
-            'date'    => $t->created_at,
-            'title'   => $t->type === 'credit' ? 'Wallet Credit' : 'Wallet Debit',
-            'details' => $t->note ?: ($t->reference ?: '—'),
-            'amount'  => ($t->type === 'credit' ? '+' : '−') . $money($t->amount),
-            'status'  => ucfirst($t->status ?: 'completed'),
-        ])
+    $activityTxns = \App\Models\AgentWalletTransaction::byAgent($agent->id)->latest()->take(5)->get();
+    // flight debits: the wallet paid the ticket; the agent's own fee is on top of it
+    $activityFlights = \App\Models\FlightBooking::whereIn('id', $activityTxns->where('booking_type', 'flight')->pluck('booking_id')->filter())->get()->keyBy('id');
+    $activity = $activityTxns
+        ->map(function ($t) use ($money, $walletCurrency, $activityFlights) {
+            $flight = $t->booking_type === 'flight' ? $activityFlights->get($t->booking_id) : null;
+            $fee = $flight ? $flight->amountsIn($walletCurrency)['fee'] : 0;
+            return [
+                'date'    => $t->created_at,
+                'title'   => $t->type === 'credit' ? 'Wallet Credit' : 'Wallet Debit',
+                'details' => $t->note ?: ($t->reference ?: '—'),
+                'amount'  => ($t->type === 'credit' ? '+' : '−') . $money($t->amount),
+                'breakdown' => $fee > 0 ? 'Ticket ' . $money($t->amount) . ' + Fee ' . $money($fee) . ' = ' . $money($t->amount + $fee) : null,
+                'status'  => ucfirst($t->status ?: 'completed'),
+            ];
+        })
         ->push([
             'date' => $agent->created_at, 'title' => 'Agent Created', 'details' => 'Agent account was created',
             'amount' => '—', 'status' => 'Completed',
@@ -120,7 +128,7 @@
                                             <td>{{ $row['date']->format('d M Y') }}</td>
                                             <td>{{ $row['title'] }}</td>
                                             <td class="is-details">{{ \Illuminate\Support\Str::limit($row['details'] ?? '', 60) }}</td>
-                                            <td>{{ $row['amount'] }}</td>
+                                            <td>{{ $row['amount'] }}@if(!empty($row['breakdown']))<small class="tbp-agent-amount-note">{{ $row['breakdown'] }}</small>@endif</td>
                                             <td><span class="tbp-agent-status is-{{ strtolower($row['status']) }}">{{ $row['status'] }}</span></td>
                                         </tr>
                                     @empty
@@ -217,7 +225,7 @@
                 @if($agentBookings->total())
                     <div class="tbp-agent-table-wrap">
                         <table class="tbp-agent-bookings-table">
-                            <thead><tr><th>Reference</th><th>Service</th><th>Details</th><th>Customer</th><th>Amount</th><th>Status</th><th>Payment</th><th>Date</th><th></th></tr></thead>
+                            <thead><tr><th>Reference</th><th>Service</th><th>Details</th><th>Customer</th><th>Ticket</th><th>Fee</th><th>Total</th><th>Status</th><th>Payment</th><th>Date</th><th></th></tr></thead>
                             <tbody>
                                 @foreach($agentBookings as $b)
                                     <tr>
@@ -225,6 +233,8 @@
                                         <td><span class="tbp-agent-service"><i class="bi {{ $bkTypeIcons[$b['type']] }}"></i> {{ ucfirst($b['type']) }}</span></td>
                                         <td class="is-details">{{ $b['title'] }}@if($b['subtitle'])<small>{{ $b['subtitle'] }}</small>@endif</td>
                                         <td>{{ $b['customer'] ?: '—' }}</td>
+                                        <td>{{ $b['fare'] }}</td>
+                                        <td>{{ $b['fee'] }}</td>
                                         <td><strong>{{ $b['amount'] }}</strong></td>
                                         <td><span class="tbp-agent-status is-{{ $b['status'] === 'confirmed' ? 'completed' : ($b['status'] === 'cancelled' ? 'rejected' : 'pending') }}">{{ ucfirst($b['status']) }}</span></td>
                                         <td><span class="tbp-agent-status is-{{ $b['payment'] === 'paid' ? 'completed' : ($b['payment'] === 'refunded' ? 'rejected' : 'pending') }}">{{ ucfirst($b['payment']) }}</span></td>

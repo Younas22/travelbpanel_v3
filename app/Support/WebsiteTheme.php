@@ -97,7 +97,7 @@ class WebsiteTheme
                 'navbtn_bg' => ['bg', 'Sign Up Background', 'The solid button.', 'primary'],
                 'navbtn_text' => ['text', 'Sign Up Text', 'Text on the solid button.', 'white'],
                 'navbtn_outline' => ['outline', 'Sign In Text & Border', 'The outline button.', 'primary'],
-                'navbtn_hover_bg' => ['hover-bg', 'Hover Background', 'Both buttons when the mouse is over them.', 'primary-tint-6'],
+                'navbtn_hover_bg' => ['hover-bg', 'Hover Background', 'The Sign In button when the mouse is over it (Sign Up just darkens a little).', 'primary-tint-6'],
             ]],
             'tab' => ['css' => 'tab', 'size' => 15, 'radius' => true, 'colors' => [
                 'tab_active_bg' => ['active-bg', 'Active Tab Background', 'The selected tab (e.g. Stay).', 'primary'],

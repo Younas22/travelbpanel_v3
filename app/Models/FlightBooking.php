@@ -31,6 +31,7 @@ class FlightBooking extends Model
         'booking_ticket_response',
         'booking_ticketed_at',
         'booking_fare_base',
+        'agent_fee',
         'booking_adult_count',
         'booking_child_count',
         'booking_infant_count',
@@ -224,6 +225,23 @@ class FlightBooking extends Model
         if ($infants > 0) $parts[] = $infants . ' Infant' . ($infants > 1 ? 's' : '');
 
         return !empty($parts) ? implode(', ', $parts) : '0 Passengers';
+    }
+
+    /**
+     * Ticket fare, the agent's own fee and fare + fee, in $currency
+     * (null = the booking's own currency). The fee is what the agent
+     * charges their client; the wallet only pays the fare.
+     */
+    public function amountsIn(?string $currency = null): array
+    {
+        $from = $this->booking_currency_origin ?: 'USD';
+        $to   = $currency ?: $from;
+        $conv = fn ($v) => $from === $to ? (float) $v : (float) convertCurrency((float) $v, $from, $to);
+
+        $fare = $conv(str_replace([',', ' '], '', (string) ($this->booking_fare_base ?? 0)));
+        $fee  = $conv($this->agent_fee ?? 0);
+
+        return ['currency' => $to, 'fare' => round($fare, 2), 'fee' => round($fee, 2), 'total' => round($fare + $fee, 2)];
     }
 
     /**

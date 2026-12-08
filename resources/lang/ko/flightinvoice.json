@@ -56,5 +56,7 @@
     "adult": "성인",
     "child": "어린이",
     "infant": "유아",
-    "bookingpnr": "항공 PNR 번호"
+    "bookingpnr": "항공 PNR 번호",
+    "ticketAmount": "항공권 금액",
+    "serviceFee": "서비스 수수료"
 }

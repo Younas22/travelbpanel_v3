@@ -81,7 +81,10 @@
                 $navAvatar = url('public/assets/images/settings/branding/' . $navUser->company_logo);
                 $navAvatarIsLogo = true;
             }
-            $navUserLabel = $navUser->isAdmin() ? $navUser->first_name : ($navUser->isAgent() ? 'Travel Agent' : $navUser->first_name);
+            // Agents see their own name (falls back to the generic label if it's blank)
+            $navUserLabel = $navUser->isAgent()
+                ? (trim($navUser->first_name . ' ' . $navUser->last_name) ?: 'Travel Agent')
+                : $navUser->first_name;
         }
     @endphp
 

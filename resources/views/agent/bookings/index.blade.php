@@ -67,7 +67,9 @@
                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Reference</th>
                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Type</th>
                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Details</th>
-                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Amount</th>
+                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Ticket</th>
+                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Fee</th>
+                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Total</th>
                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Status</th>
                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Date</th>
                     <th class="px-4 py-3"></th>
@@ -124,7 +126,9 @@
                             {{ Str::limit($booking['title'] ?? ($booking['tour_name'] ?? ($booking['package_name'] ?? '—')), 30) }}
                         @endif
                     </td>
-                    <td class="px-4 py-3 text-sm font-semibold text-gray-800">{{ $booking['display_currency'] ?? '' }} {{ number_format((float) ($booking['display_fare'] ?? 0), 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-700 whitespace-nowrap">{{ $booking['display_currency'] ?? '' }} {{ number_format((float) ($booking['display_fare'] ?? 0), 2) }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-700 whitespace-nowrap">@if(($booking['display_fee'] ?? 0) > 0)+ {{ $booking['display_currency'] ?? '' }} {{ number_format((float) $booking['display_fee'], 2) }}@else — @endif</td>
+                    <td class="px-4 py-3 text-sm font-semibold text-gray-800 whitespace-nowrap">{{ $booking['display_currency'] ?? '' }} {{ number_format((float) ($booking['display_total'] ?? 0), 2) }}</td>
                     <td class="px-4 py-3">
                         @php $s = $booking['status'] ?? ''; @endphp
                         @if($s === 'confirmed')

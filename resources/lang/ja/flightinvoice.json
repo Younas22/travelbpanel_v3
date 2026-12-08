@@ -56,5 +56,7 @@
     "adult": "大人",
     "child": "子供",
     "infant": "幼児",
-    "bookingpnr": "フライト PNR 番号"
+    "bookingpnr": "フライト PNR 番号",
+    "ticketAmount": "航空券代金",
+    "serviceFee": "サービス料"
 }

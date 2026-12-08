@@ -56,5 +56,7 @@
     "adult": "Erwachsener",
     "child": "Kind",
     "infant": "Kleinkind",
-    "bookingpnr": "Flug-PNR-Nummer"
+    "bookingpnr": "Flug-PNR-Nummer",
+    "ticketAmount": "Ticketbetrag",
+    "serviceFee": "Servicegebühr"
 }

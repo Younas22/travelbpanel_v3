@@ -56,5 +56,7 @@
     "adult": "بالغ",
     "child": "طفل",
     "infant": "رضيع",
-    "bookingpnr": "رقم PNR للرحلة"
+    "bookingpnr": "رقم PNR للرحلة",
+    "ticketAmount": "مبلغ التذكرة",
+    "serviceFee": "رسوم الخدمة"
 }

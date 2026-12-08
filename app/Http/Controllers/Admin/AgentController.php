@@ -474,6 +474,12 @@ class AgentController extends Controller
             $sources = [$request->query('bk_type') => $sources[$request->query('bk_type')]];
         }
 
+        // Amounts in the agent's wallet currency (same as the rest of this page),
+        // not the currency each booking was made in. Flights add the agent's own fee.
+        $toCurrency = walletCurrency(\App\Models\AgentWallet::where('agent_id', $agentId)->first());
+        $fareCols   = ['hotel' => 'booking_fare_base', 'flight' => 'booking_fare_base', 'tour' => 'booking_total_price', 'umrah' => 'total_price'];
+        $money      = fn ($v) => $toCurrency . ' ' . number_format((float) $v, 2);
+
         $rows = collect();
         foreach ($sources as $type => [$model, $infoAttr, $pnrCol]) {
             $query = $model::where('agent_id', $agentId);
@@ -485,6 +491,14 @@ class AgentController extends Controller
 
             foreach ($query->get() as $b) {
                 $info = $b->{$infoAttr};
+                if ($type === 'flight') {
+                    $amt = $b->amountsIn($toCurrency);
+                } else {
+                    $from = $b->booking_currency_origin ?: 'USD';
+                    $raw  = (float) str_replace([',', ' '], '', (string) ($b->{$fareCols[$type]} ?? 0));
+                    $fare = round($from === $toCurrency ? $raw : (float) convertCurrency($raw, $from, $toCurrency), 2);
+                    $amt  = ['fare' => $fare, 'fee' => 0.0, 'total' => $fare];
+                }
                 $rows->push([
                     'id'       => $b->id,
                     'type'     => $type,
@@ -493,7 +507,9 @@ class AgentController extends Controller
                     'title'    => is_array($info) ? ($info['name'] ?? $info['route'] ?? '—') : ($info ?: '—'),
                     'subtitle' => is_array($info) ? ($info['location'] ?? $info['stops'] ?? '') : '',
                     'customer' => $b->customer_name,
-                    'amount'   => $b->formatted_amount,
+                    'amount'   => $money($amt['total']),
+                    'fare'     => $money($amt['fare']),
+                    'fee'      => $amt['fee'] > 0 ? '+ ' . $money($amt['fee']) : '—',
                     'status'   => $b->booking_status_flag ?: 'pending',
                     'payment'  => $b->booking_payment_state ?: 'unpaid',
                     'date'     => $b->created_at,

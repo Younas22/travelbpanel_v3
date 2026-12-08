@@ -56,5 +56,7 @@
     "adult": "Adulte",
     "child": "Enfant",
     "infant": "Bébé",
-    "bookingpnr": "Numéro PNR du vol"
+    "bookingpnr": "Numéro PNR du vol",
+    "ticketAmount": "Montant du billet",
+    "serviceFee": "Frais de service"
 }

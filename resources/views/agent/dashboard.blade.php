@@ -37,6 +37,7 @@
         ['fa-calendar-check', 'Bookings', $stats['total']],
         ['fa-wallet', 'Wallet', $dhDisplayCurrency . ' ' . number_format($dhWalletBalance, 0)],
         ['fa-chart-line', 'Spent', $dhDisplayCurrency . ' ' . number_format($dhToDisplay($wallet?->total_debited), 0)],
+        $agentUser->hasPermission('module.flights') ? ['fa-hand-holding-dollar', 'Fees Earned', $stats['fees_currency'] . ' ' . number_format($stats['fees_earned'], 0)] : null,
     ]);
     $dhActions = array_filter([
         $agentUser->hasPermission('module.flights') ? [route('flights.index'), 'fa-plane', 'Book Flight', 'Search and book flights'] : null,
@@ -57,12 +58,6 @@
             <p class="text-xs text-gray-400">{{ $agentUser->company_name }}@if($agentUser->agent_code) &bull; {{ $agentUser->agent_code }}@endif</p>
         </div>
     </div>
-    @if($agentUser->hasPermission('wallet.view'))
-        <a href="{{ route('agent.wallet.index') }}" class="agd-wallet ap-no-underline">
-            <i class="fas fa-wallet"></i>
-            <span><small>Wallet balance</small><b>{{ $dhDisplayCurrency }} {{ number_format($dhWalletBalance, 0) }}</b></span>
-        </a>
-    @endif
 </div>
 
 {{-- Stats --}}
@@ -132,7 +127,9 @@
                         <tr>
                             <th>Reference</th>
                             <th>Type</th>
-                            <th>Amount</th>
+                            <th>Ticket</th>
+                            <th>Fee</th>
+                            <th>Total</th>
                             <th>Date</th>
                         </tr>
                     </thead>
@@ -141,7 +138,9 @@
                             <tr>
                                 <td class="agd-ref">{{ $booking['booking_code_ref'] ?? 'N/A' }}</td>
                                 <td><span class="ap-badge ap-badge-blue">{{ ucfirst($booking['booking_type']) }}</span></td>
-                                <td class="agd-amount">{{ $booking['booking_currency_origin'] ?? 'PKR' }} {{ number_format($booking['booking_fare_base'] ?? 0, 0) }}</td>
+                                <td>{{ $booking['display_currency'] }} {{ number_format($booking['display_fare'] ?? 0, 2) }}</td>
+                                <td>@if(($booking['display_fee'] ?? 0) > 0)+ {{ $booking['display_currency'] }} {{ number_format($booking['display_fee'], 2) }}@else — @endif</td>
+                                <td class="agd-amount">{{ $booking['display_currency'] }} {{ number_format($booking['display_total'] ?? 0, 2) }}</td>
                                 <td class="agd-date">{{ \Carbon\Carbon::parse($booking['created_at'])->format('d M Y') }}</td>
                             </tr>
                         @endforeach

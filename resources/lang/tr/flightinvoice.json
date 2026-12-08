@@ -56,5 +56,7 @@
     "adult": "Yetişkin",
     "child": "Çocuk",
     "infant": "Bebek",
-    "bookingpnr": "Uçuş PNR Numarası"
+    "bookingpnr": "Uçuş PNR Numarası",
+    "ticketAmount": "Bilet Tutarı",
+    "serviceFee": "Hizmet Bedeli"
 }
