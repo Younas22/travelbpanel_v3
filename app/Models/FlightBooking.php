@@ -412,6 +412,27 @@ class FlightBooking extends Model
         return $this->booking_status_flag === 'cancelled' && is_array($r) && !empty($r['cancel']);
     }
 
+    /** Suppliers whose unticketed order (PNR) can be cancelled online through api/{slug}/cancel_order. */
+    public static function supportsCancel(?string $supplier): bool
+    {
+        return self::supportsReserve($supplier)
+            || str_contains(preg_replace('/[^a-z]/', '', strtolower((string) $supplier)), 'pkfare');
+    }
+
+    /** Booking has a PNR with the supplier, no ticket yet, not cancelled: it can be cancelled online. */
+    public function canSupplierCancel(): bool
+    {
+        if ($this->isReserved()) {
+            return empty($this->booking_ticket_numbers);
+        }
+        return self::supportsCancel($this->booking_supplier_name)
+            && !self::supportsReserve($this->booking_supplier_name)
+            && !empty($this->booking_air_pnr)
+            && !empty($this->booking_order_id)
+            && empty($this->booking_ticket_numbers)
+            && $this->booking_status_flag !== 'cancelled';
+    }
+
     public function isReserved(): bool
     {
         return self::supportsReserve($this->booking_supplier_name)

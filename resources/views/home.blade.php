@@ -4,6 +4,7 @@
 
 @php
     $activeModules = getActiveModule(); // All active modules
+    $aiSearchOn = \App\Models\Module::isOn('ai_search'); // "Search with AI" switch (Admin → Modules)
     $active_currency = activeCurrency();
 
     // Logged-in agents only get a booking tab for modules admin has allowed
@@ -34,7 +35,7 @@
     $heroTitleAccent = implode(' ', array_slice($heroTitleWords, count($heroTitleWords) - $heroAccentCount));
 @endphp
 
-<div id="siteRedesign" class="has-ai-search">
+<div id="siteRedesign" class="{{ $aiSearchOn ? 'has-ai-search' : '' }}">
 <section class="hero-section has-trust">
     <div class="hero-content">
         <h1 class="hero-title">
@@ -75,6 +76,12 @@
             <i class="fas fa-ticket"></i>
             {{ t('footer.Track Booking') }}
         </a>
+        @if($aiSearchOn)
+        <button type="button" id="aiSearchBtn" class="tab-btn ai-tab-btn" aria-haspopup="dialog">
+            <i class="fas fa-wand-magic-sparkles"></i>
+            Search with AI
+        </button>
+        @endif
     </div>
     </div>
 
@@ -572,7 +579,8 @@
 
     @include('common.mobile-app-showcase')
 
-    <!-- Search with AI dialog (opened from the flight form's #aiSearchBtn) -->
+    <!-- Search with AI dialog (opened from the #aiSearchBtn tab next to Track Booking) -->
+    @if($aiSearchOn)
     <div class="ai-modal" id="aiSearchModal" hidden>
         <div class="ai-modal-backdrop" data-ai-close></div>
         <div class="ai-modal-panel" role="dialog" aria-modal="true" aria-labelledby="aiSearchTitle">
@@ -581,7 +589,7 @@
                 <span class="ai-modal-icon"><i class="fas fa-wand-magic-sparkles"></i></span>
                 <div>
                     <h3 id="aiSearchTitle">Search with AI</h3>
-                    <p>Describe your trip in your own words and we'll find the flights.</p>
+                    <p>Describe what you need in your own words: flights, hotels, tours, umrah, or track a booking.</p>
                 </div>
             </div>
             <form id="aiSearchForm" class="ai-modal-form">
@@ -590,20 +598,23 @@
                     placeholder="e.g. Lahore to Dubai next Friday, back on 20 December, 2 adults in business"></textarea>
                 <div class="ai-modal-examples">
                     <button type="button" class="ai-example">Karachi to Jeddah on 15 December, 2 adults</button>
-                    <button type="button" class="ai-example">Islamabad to London next Monday, one way</button>
-                    <button type="button" class="ai-example">Lahore to Dubai tomorrow for 5 days, business</button>
+                    <button type="button" class="ai-example">Hotel in Dubai from 10 to 14 January, 2 adults</button>
+                    <button type="button" class="ai-example">Tours in Istanbul next week for 2 adults</button>
+                    <button type="button" class="ai-example">Umrah package from Lahore on 10 February, 2 adults</button>
                 </div>
                 <div class="ai-modal-status" id="aiSearchStatus" role="status" aria-live="polite"></div>
                 <button type="submit" class="ai-modal-submit" id="aiSearchSubmit">
-                    <i class="fas fa-magnifying-glass"></i> <span>Search Flights</span>
+                    <i class="fas fa-magnifying-glass"></i> <span>Search</span>
                 </button>
             </form>
         </div>
     </div>
+    @endif
 </div>
 
+@if($aiSearchOn)
 <script>
-    // Search with AI: free-text request -> /ai-search/flights -> flight results page
+    // Search with AI: free-text request -> /ai-search/flights -> flight / hotel / tour / umrah results or a booking's invoice
     (function () {
         var openBtn = document.getElementById('aiSearchBtn');
         var modal = document.getElementById('aiSearchModal');
@@ -669,8 +680,8 @@
                     return;
                 }
                 var s = data.summary;
-                setStatus(s.from + ' → ' + s.to + ' · ' + s.departure + (s.return ? ' – ' + s.return : '') + ' · ' + s.travellers + ' traveller' + (s.travellers > 1 ? 's' : '') + ' · ' + s.cabin + '. Searching…', 'success');
-                if (typeof showPageLoader === 'function') showPageLoader('flight');
+                setStatus(data.summary_text || (s.from + ' → ' + s.to + ' · ' + s.departure + (s.return ? ' – ' + s.return : '') + ' · ' + s.travellers + ' traveller' + (s.travellers > 1 ? 's' : '') + ' · ' + s.cabin + '. Searching…'), 'success');
+                if (typeof showPageLoader === 'function') showPageLoader(data.loader || 'flight');
                 window.location.href = data.url;
             })
             .catch(function (err) {
@@ -681,5 +692,6 @@
     })();
 
 </script>
+@endif
 
 @endsection

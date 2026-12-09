@@ -156,6 +156,7 @@ Route::get('/airports/search', [FlightsController::class, 'searchAirports'])->na
 
 Route::get('/rs', [FlightsController::class, 'remove_session'])->name('remove_session');
 Route::get('/flights', [FlightsController::class, 'index'])->name('flights.index');
+Route::get('/flights-date-price', [FlightsController::class, 'datePrice'])->middleware('throttle:60,1')->name('flights.date-price');
 Route::get('/rs', [FlightsController::class, 'remove_session'])->name('remove_session');
 Route::get('/flights/{origin}/{destination}/{trip}/{flight_type}/{departure_date}/{return_date?}/{adult}/{child?}/{infant?}', [FlightsController::class, 'search'])->name('search');
 Route::post('/flight_booking', [FlightsController::class, 'flight_booking'])->name('flight_booking');

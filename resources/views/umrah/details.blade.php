@@ -251,7 +251,7 @@
                     <b>{{ $active_currency->currency_name }} {{ number_format($udTotal) }}</b>
                 </div>
 
-                <a href="{{ $udBookingUrl }}" class="td-book-btn">
+                <a href="{{ $udBookingUrl }}" class="td-book-btn" data-skeleton="booking">
                     <i class="fas fa-calendar-check"></i> {{ t('umrahlist.book_now') }}
                 </a>
                 <p class="td-secure"><i class="fas fa-shield-halved"></i> {{ t('umrahlist.secure_booking') }}</p>

@@ -56,11 +56,12 @@
         <p class="hb-subtitle">{{ t('hotelbooking.complete_booking_sub') }}</p>
     </div>
 
-    <form action="{{ route('booking') }}" method="POST" class="hb-layout" id="hbForm" novalidate>
+    <form action="{{ route('booking') }}" method="POST" class="hb-layout" id="hbForm" novalidate data-skeleton="invoice">
         @csrf
         <input type="hidden" name="draft" value="{{ $draft->token }}">
 
         <div class="hb-main">
+            @include('common.dev-fill')
             <!-- Progress: reflects the saved draft (completed / current / locked) -->
             <ol class="hb-steps" aria-label="{{ t('hotelbooking.booking_progress') }}">
                 @foreach($steps as $n => $label)

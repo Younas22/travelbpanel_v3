@@ -48,13 +48,14 @@
         <p class="hb-subtitle">{{ t('hotelbooking.complete_booking_sub') }}</p>
     </div>
 
-    <form action="{{ $action }}" method="POST" class="hb-layout" novalidate>
+    <form action="{{ $action }}" method="POST" class="hb-layout" novalidate data-skeleton="invoice">
         @csrf
         @foreach($hidden as $name => $value)
             <input type="hidden" name="{{ $name }}" value="{{ $value }}">
         @endforeach
 
         <div class="hb-main">
+            @include('common.dev-fill')
             <ol class="hb-steps" aria-label="{{ t('hotelbooking.booking_progress') }}">
                 @foreach($steps as $n => $label)
                     <li class="hb-step {{ $n === 1 ? 'is-active' : '' }}" data-step="{{ $n }}">

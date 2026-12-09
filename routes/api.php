@@ -183,13 +183,14 @@ Route::controller(DuffelController::class)->group(function(){
 |
 */
 /*
-| PKFARE (Signature V2): Shopping V10 one-way search, PrecisePricing V12, PreciseBooking V8.
+| PKFARE (Signature V2): Shopping V10 (one-way / round trip), PrecisePricing V12, PreciseBooking V8, Cancel.
 */
 Route::controller(\App\Http\Controllers\API\Flights\PkfareController::class)->prefix('pkfare')->group(function(){
     Route::post('test_credentials', 'test_credentials');
     Route::post('flight_search', 'flight_search');
     Route::post('flight_price', 'flight_price');
     Route::post('booking', 'booking');
+    Route::post('cancel_order', 'cancel_order');
 });
 
 Route::controller(AmadeusQuickConnectController::class)->prefix('amadeus_quick_connect')->group(function(){

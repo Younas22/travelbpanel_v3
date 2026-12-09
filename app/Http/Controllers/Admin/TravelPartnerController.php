@@ -63,7 +63,7 @@ class TravelPartnerController extends Controller
         }
 
         // Get all modules with partner counts and eager load partners
-        $modules = Module::with(['partners' => function($query) {
+        $modules = Module::bookable()->with(['partners' => function($query) {
             $query->latest();
         }])->withCount('partners')->orderBy('sort_order')->get();
 
@@ -133,7 +133,7 @@ class TravelPartnerController extends Controller
      */
     public function create()
     {
-        $modules = Module::where('status', 'active')->get();
+        $modules = Module::bookable()->where('status', 'active')->get();
         return view('admin.travel-partners.create', compact('modules'));
     }
 
@@ -188,7 +188,7 @@ class TravelPartnerController extends Controller
      */
     public function edit(TravelPartner $partner)
     {
-        $modules = Module::get();
+        $modules = Module::bookable()->get();
         $imports = $partner->imports()->latest()->get();
         $steps = $this->buildStepStatuses($partner, $imports);
         $defaultStep = collect(array_keys($steps))->first(fn($key) => !$steps[$key]['complete']) ?? array_key_last($steps);

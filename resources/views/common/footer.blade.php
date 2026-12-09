@@ -741,8 +741,8 @@
                 .map(select => select.value);
         }
 
-        // Show hotel loader
-        showPageLoader('hotel');
+        // the hotel results page shows its own skeleton loader
+        window.__noPageLoader = true;
 
         const hotelDestinationValue = document.getElementById('hotelDestinationValue');
         const hotelCheckinDate = document.getElementById('hotelCheckinDate');
@@ -1460,6 +1460,7 @@
 
         url += `/${formData.adults}/${formData.children}/${formData.infants}/${formData.makkah_nights}/${formData.madina_nights}`;
 
+        if (window.showSkeleton) window.showSkeleton('list');
         window.location.href = url;
 
         return false;
@@ -1743,7 +1744,7 @@
 
         const url = `${API_BASE_URL}/tours/${destinationSlug}/${tourType}/${startDate}/${endDate}/${adult}/${child}`;
 
-        console.log('Submitting to:', url);
+        if (window.showSkeleton) window.showSkeleton('list');
         window.location.href = url;
 
         return false;
@@ -1812,6 +1813,8 @@
     // ========== PAGE LOADER FUNCTIONS ==========
     function showPageLoader(loaderType = null) {
         if (window.__noPageLoader) return; // flight search → results page has a skeleton loader
+        if (loaderType === 'flight' || loaderType === 'hotel') { window.__noPageLoader = true; return; } // results pages show their own skeleton
+        if ((loaderType === 'tour' || loaderType === 'umrah') && window.showSkeleton && window.showSkeleton('list')) return;
         const loader = document.getElementById('pageLoader');
 
         if (loader) {

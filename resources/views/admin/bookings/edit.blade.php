@@ -166,13 +166,13 @@
                             <pre style="max-height:300px;overflow:auto;font-size:12px;background:#f8fafc;padding:10px;border-radius:8px">{{ json_encode($booking->booking_ticket_response, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre>
                         </details>
                     @endif
-                    @if($booking->isReserved() && $fTickets->isEmpty())
+                    @if($booking->canSupplierCancel())
                         <div class="mt-3 d-flex align-items-center gap-2 flex-wrap">
                             <button type="submit" form="aqcCancelForm" class="eb-btn eb-btn-outline" style="color:#B91C1C;border-color:#FCA5A5"
-                                onclick="return confirm('Cancel reservation PNR {{ $booking->booking_air_pnr }} with the airline? This cannot be undone.')">
-                                <i class="bi bi-x-circle"></i> Cancel Reservation
+                                onclick="return confirm('Cancel booking PNR {{ $booking->booking_air_pnr }} with the airline? This cannot be undone.')">
+                                <i class="bi bi-x-circle"></i> Cancel Booking
                             </button>
-                            <small class="text-muted">Calls the Amadeus cancel API and marks this booking cancelled.</small>
+                            <small class="text-muted">Calls the {{ $booking->booking_supplier_name }} cancel API and marks this booking cancelled.</small>
                         </div>
                     @endif
                     @unless($fAqc)<small class="text-muted d-block mt-2">Reserve / Issue Ticket is only available for Amadeus Quick Connect bookings.</small>@endunless

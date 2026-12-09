@@ -363,7 +363,7 @@
                                                     @endif
                                                 </div>
 
-                                                <form action="{{url('hotel/hotel_booking')}}" method="POST" >
+                                                <form action="{{url('hotel/hotel_booking')}}" method="POST" data-skeleton="booking">
                                                     @csrf
                                                     <input type="hidden" name="room_data" value="{{ encrypt(json_encode($room['room_data'])) }}">
                                                     <input type="hidden" name="room" value="{{ encrypt(json_encode($room)) }}">

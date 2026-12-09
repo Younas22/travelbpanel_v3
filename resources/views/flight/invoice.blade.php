@@ -349,7 +349,13 @@
                             </form>
                             @if($isReserved)<p class="inv-secure"><i class="far fa-calendar-check"></i> Pay to issue the e-ticket for PNR <b dir="ltr">{{ $pnr }}</b>.</p>@endif
                             @endunless
-                            @if($isReserved)
+                            @unless($walletIssue)<p class="inv-secure"><i class="fas fa-shield-halved"></i> {{ t('flightinvoice.securePayment') }} · {{ $gatewayName }}</p>@endunless
+                        @elseif($isPaid)
+                            <div class="inv-paid"><i class="fas fa-circle-check"></i> {{ t('hotelinvoice.paymentCompleted') }}</div>
+                        @elseif($isCancelled)
+                            <div class="inv-paid is-muted"><i class="fas fa-ban"></i> {{ t('hotelinvoice.payUnavailable') }}</div>
+                        @endif
+                            @if($booking->canSupplierCancel())
                                 <form method="post" action="{{ route('flight.reservation.cancel', ['booking_ref' => $booking->booking_code_ref]) }}" id="invCancelForm">
                                     @csrf
                                     <button type="button" class="inv-cancel-btn" id="invCancelOpen"><i class="fas fa-ban"></i> <span>Cancel Booking</span></button>
@@ -357,8 +363,8 @@
                                 <div class="inv-modal" id="invCancelModal" hidden role="dialog" aria-modal="true" aria-labelledby="invCancelTitle">
                                     <div class="inv-modal-box">
                                         <span class="inv-modal-icon"><i class="fas fa-triangle-exclamation"></i></span>
-                                        <h3 id="invCancelTitle">Cancel this reservation?</h3>
-                                        <p>Your reservation for PNR <b dir="ltr">{{ $pnr }}</b> will be cancelled with the airline. This cannot be undone.</p>
+                                        <h3 id="invCancelTitle">Cancel this booking?</h3>
+                                        <p>Your booking for PNR <b dir="ltr">{{ $pnr }}</b> will be cancelled with the airline. This cannot be undone.</p>
                                         <div class="inv-modal-actions">
                                             <button type="button" class="inv-modal-btn" data-close>Keep Booking</button>
                                             <button type="button" class="inv-modal-btn is-danger" id="invCancelConfirm"><i class="fas fa-ban"></i> <span>Yes, Cancel</span></button>
@@ -385,12 +391,6 @@
                                 })();
                                 </script>
                             @endif
-                            @unless($walletIssue)<p class="inv-secure"><i class="fas fa-shield-halved"></i> {{ t('flightinvoice.securePayment') }} · {{ $gatewayName }}</p>@endunless
-                        @elseif($isPaid)
-                            <div class="inv-paid"><i class="fas fa-circle-check"></i> {{ t('hotelinvoice.paymentCompleted') }}</div>
-                        @elseif($isCancelled)
-                            <div class="inv-paid is-muted"><i class="fas fa-ban"></i> {{ t('hotelinvoice.payUnavailable') }}</div>
-                        @endif
                     </div>
                 </div>
             </div>

@@ -68,16 +68,56 @@
     }, 400);
     var rotate = setInterval(function () { i = (i + 1) % msgs.length; msg.textContent = msgs[i]; }, 3500);
 
-    var url = new URL(window.location.href);
-    url.searchParams.set('_load', '1');
-    function done() {
+    // one live search per supplier, side by side (nothing is stored): the first supplier with
+    // flights becomes the results page, the others' flights are added to it as they answer
+    var suppliers = @json($suppliers ?? []);
+    var left = suppliers.length, shown = false, added = 0, lastHtml = '', queue = [];
+    function show(html) {
+        shown = true;
         clearInterval(tick); clearInterval(rotate);
-        bar.style.width = '100%';
-        setTimeout(function () { window.location.replace(window.location.href); }, 150);
+        document.open(); document.write(html); document.close();
     }
-    fetch(url.toString(), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
-        .then(done)
-        .catch(function () { msg.textContent = 'Connection problem — retrying…'; setTimeout(function () { window.location.reload(); }, 2000); });
+    function flush() { // the new page defines flAppendCards once it has loaded
+        if (!window.flAppendCards) { if (queue.length) setTimeout(flush, 200); return; }
+        while (queue.length) added += window.flAppendCards(queue.shift());
+        if (left <= 0) finish();
+    }
+    function finish() {
+        var bar = document.getElementById('flMore');
+        if (!bar) return;
+        bar.classList.add('is-done');
+        document.getElementById('flMoreText').textContent = added ? added + ' more flights added.' : 'All airlines checked.';
+        setTimeout(function () { bar.hidden = true; }, 4000);
+    }
+    function answered(html, count) {
+        left--;
+        if (count > 0) {
+            if (!shown) { show(html); }
+            else { queue.push(new DOMParser().parseFromString(html, 'text/html')); }
+        } else {
+            lastHtml = html;
+        }
+        if (left <= 0) {
+            if (!shown) {
+                if (lastHtml || html) { show(lastHtml || html); return; } // no supplier has flights: its "not found" page
+                clearInterval(tick); clearInterval(rotate);
+                msg.textContent = 'Could not reach the airlines right now. Please try again.';
+                return;
+            }
+            setTimeout(flush, 0);
+        } else if (shown && queue.length) {
+            setTimeout(flush, 0);
+        }
+    }
+    suppliers.forEach(function (id) {
+        var url = new URL(window.location.href);
+        url.searchParams.set('_load', '1');
+        url.searchParams.set('_supplier', id);
+        fetch(url.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' })
+            .then(function (r) { return r.text().then(function (t) { return [t, parseInt(r.headers.get('X-Flight-Count') || '0', 10)]; }); })
+            .then(function (res) { answered(res[0], res[1]); })
+            .catch(function () { answered('', 0); });
+    });
 })();
 </script>
 @endsection

@@ -71,38 +71,54 @@ class FlightsController extends Controller
      */
     public function search($origin, $destination, $trip, $flight_type, $departure_date, $return_date = null, $adult = null, $child = null, $infant = null)
     {
-        $args = func_get_args();
-        $key  = 'flight_results_' . sha1(session()->getId() . '|' . request()->fullUrlWithoutQuery(['_load']));
+        // Nothing is stored: every page visit calls the supplier APIs live.
+        $args  = func_get_args();
+        $req   = request();
+        $creds = TravelPartner::where('status', 'active')->where('supplier_type', 'flight')->get();
+        $isB2B = auth()->check() && auth()->user()->isAgent();
 
-        if (request()->boolean('_load')) {
-            try {
-                $response = $this->runSearch(...$args);
-                $html = $response instanceof \Illuminate\Contracts\View\View ? $response->render() : (string) $response;
-            } catch (\Throwable $e) {
-                $html = $this->show_error('general', ['error_details' => 'An unexpected error occurred. Please try again.'])->render();
+        // one supplier, live: its results page (the loading page shows the first one that has
+        // flights and adds the cards of the others to it as they answer)
+        if ($req->boolean('_load')) {
+            $cred = $creds->firstWhere('id', (int) $req->input('_supplier'));
+            $rows = collect();
+            if ($cred) {
+                try {
+                    $rows = $this->supplierFlights(collect([$cred]), $this->searchParamsFromArgs($args), activeCurrency(), $isB2B)->values();
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Flight search failed for supplier ' . $cred->id . ': ' . $e->getMessage());
+                }
             }
-            \Illuminate\Support\Facades\Cache::store('file')->put($key, $html, now()->addMinutes(10));
-            return response()->json(['ready' => true]);
+            $response = $this->runSearch(...$args, preloaded: $rows, pending: [], shell: true);
+            $html = $response instanceof \Illuminate\Contracts\View\View ? $response->render() : (string) $response;
+            return response($html)->header('X-Flight-Count', (string) $rows->count())->header('Cache-Control', 'no-store');
         }
 
-        if (($html = \Illuminate\Support\Facades\Cache::store('file')->pull($key)) !== null) {
-            return response($html);
+        // the results page opens at once (search form filled from the session, placeholder cards)
+        // and runs one live search per supplier, adding each supplier's flights as they come
+        if ($creds->isEmpty()) {
+            return $this->runSearch(...$args); // "no active travel partners" message
         }
+        return $this->runSearch(...$args, preloaded: collect(), pending: $creds->pluck('id')->all(), shell: true);
+    }
 
-        $isRound = $trip === 'round';
-        return view('flight.loading', [
-            'origin'      => strtoupper($origin),
-            'destination' => strtoupper($destination),
-            'isRound'     => $isRound,
-            'departure'   => $departure_date,
-            'returnDate'  => $isRound ? $return_date : null,
-        ]);
+    /** Route segments → supplier search params (a one-way URL has no return date, so its segments shift left). */
+    protected function searchParamsFromArgs(array $args): array
+    {
+        [$origin, $destination, $trip, $flight_type, $departure_date, $return_date, $adult, $child, $infant] = array_pad($args, 9, null);
+        $oneway = $trip == 'oneway';
+        return [
+            'origin' => $origin, 'destination' => $destination, 'trip' => $trip, 'class' => $flight_type,
+            'departure_date' => $departure_date, 'return_date' => $oneway ? '' : $return_date,
+            'adults' => $oneway ? $return_date : $adult, 'children' => $oneway ? $adult : $child, 'infants' => $oneway ? $child : $infant,
+        ];
     }
 
     /** The actual supplier search + results page (used by search()). */
-    protected function runSearch($origin, $destination, $trip, $flight_type, $departure_date, $return_date = null, $adult = null, $child = null, $infant = null)
+    protected function runSearch($origin, $destination, $trip, $flight_type, $departure_date, $return_date = null, $adult = null, $child = null, $infant = null, ?\Illuminate\Support\Collection $preloaded = null, array $pending = [], bool $shell = false)
     {
         try {
+            $isB2B = auth()->check() && auth()->user()->isAgent(); // agents see every fare type, B2C public fares only
             // For oneway trips, adjust parameters
             if ($trip == "oneway") {
                 $adults   = $return_date;
@@ -143,54 +159,13 @@ class FlightsController extends Controller
 
             $currency = activeCurrency();
 
-            $aggregated_flights = collect();
+            $aggregated_flights = $preloaded ?? $this->supplierFlights($api_creds, [
+                'origin' => $origin, 'destination' => $destination, 'trip' => $trip, 'class' => $flight_type,
+                'departure_date' => $departure_date, 'return_date' => $ret_date,
+                'adults' => $adults, 'children' => $children, 'infants' => $infants,
+            ], $currency, $isB2B);
 
-
-            foreach ($api_creds as $api_cred) {
-
-                $payload = [
-                    'api_credential_1' => $api_cred->api_credential_1,
-                    'api_credential_2' => $api_cred->api_credential_2,
-                    'api_credential_3' => $api_cred->api_credential_3,
-                    'api_credential_4' => $api_cred->api_credential_4,
-                    'api_credential_5' => '',
-                    'api_credential_6' => '',
-                    'commission' => $api_cred->commission_rate,
-                    'discount'   => $api_cred->discount_rate,
-                    'env' => $api_cred->apiEnv(),
-                    'origin' => $origin ? strtoupper($origin) : "",
-                    'destination' => $destination ? strtoupper($destination) : "",
-                    'type' => $trip,
-                    'departure_date' => $departure_date,
-                    'return_date' => $ret_date,
-                    'adults' => $adults,
-                    'children' => $children,
-                    'infants' => $infants,
-                    'class' => $flight_type,
-                    'currency' => $currency->currency_name,
-                    'user_ip' => request()->ip(),
-                ];
-
-
-                $endpoint = url('/')."/api/".$api_cred->apiSlug()."/flight_search";
-
-                $response_data = $this->call_api_curl($endpoint, $payload);
-
-                // Skip this supplier if call failed or no usable data
-                if (empty($response_data) || !isset($response_data['data'])) {
-                    continue;
-                }
-
-                // Skip this supplier if it returned no results
-                if (isset($response_data['data']['msg']) && $response_data['data']['msg'] === 'no_result') {
-                    continue;
-                }
-
-                // Merge response data exactly as it came (no extra keys/wrapping)
-                $aggregated_flights = $aggregated_flights->merge($response_data['data']);
-            }
-
-            if ($aggregated_flights->isEmpty()) {
+            if ($aggregated_flights->isEmpty() && !$shell) {
                 return $this->show_error('not_found', [
                     'error_details' => 'No flights found for the given search criteria.',
                 ]);
@@ -213,8 +188,10 @@ class FlightsController extends Controller
             );
 
             return view($view, [
-                'flights_data'  => $paginatedFlights,
-                'flight_search' => session('flight_search'),
+                'flights_data'     => $paginatedFlights,
+                'flight_search'    => session('flight_search'),
+                'pendingSuppliers' => $pending, // still searching: their results are appended on the page
+                'flShell'          => $shell,   // page opened before any supplier answered
             ]);
 
         } catch (\InvalidArgumentException $e) {
@@ -226,6 +203,124 @@ class FlightsController extends Controller
                 'error' => 'An unexpected error occurred. Please try again.'
             ]);
         }
+    }
+
+    /**
+     * Search every active flight supplier and merge the results (used by the results page
+     * and the date-price calendar). B2C gets public fares only.
+     */
+    protected function supplierFlights($api_creds, array $p, $currency, bool $isB2B): \Illuminate\Support\Collection
+    {
+        $aggregated_flights = collect();
+        $origin = $p['origin']; $destination = $p['destination']; $trip = $p['trip']; $flight_type = $p['class'];
+        $departure_date = $p['departure_date']; $ret_date = $p['return_date']; $adults = $p['adults']; $children = $p['children']; $infants = $p['infants'];
+
+
+        foreach ($api_creds as $api_cred) {
+
+            $payload = [
+                'api_credential_1' => $api_cred->api_credential_1,
+                'api_credential_2' => $api_cred->api_credential_2,
+                'api_credential_3' => $api_cred->api_credential_3,
+                'api_credential_4' => $api_cred->api_credential_4,
+                'api_credential_5' => '',
+                'api_credential_6' => '',
+                'commission' => $api_cred->commission_rate,
+                'discount'   => $api_cred->discount_rate,
+                'env' => $api_cred->apiEnv(),
+                'origin' => $origin ? strtoupper($origin) : "",
+                'destination' => $destination ? strtoupper($destination) : "",
+                'type' => $trip,
+                'departure_date' => $departure_date,
+                'return_date' => $ret_date,
+                'adults' => $adults,
+                'children' => $children,
+                'infants' => $infants,
+                'class' => $flight_type,
+                'currency' => $currency->currency_name,
+                'user_ip' => request()->ip(),
+            ];
+            // B2C (guests / customers): public (published) fares only
+            if (!$isB2B) {
+                $payload['fare_type'] = 'published';
+            }
+
+            $endpoint = url('/')."/api/".$api_cred->apiSlug()."/flight_search";
+
+            $response_data = $this->call_api_curl($endpoint, $payload);
+
+            // Skip this supplier if call failed or no usable data
+            if (empty($response_data) || !isset($response_data['data'])) {
+                continue;
+            }
+
+            // Skip this supplier if it returned no results
+            if (isset($response_data['data']['msg']) && $response_data['data']['msg'] === 'no_result') {
+                continue;
+            }
+
+            // Merge response data exactly as it came (no extra keys/wrapping)
+            $aggregated_flights = $aggregated_flights->merge($response_data['data']);
+        }
+
+        // B2C: drop fares a supplier marks as non-public (PKFARE PRIVATE, AQC NEGOTIATED / CORPORATE, ...);
+        // results without a fare type are kept
+        if (!$isB2B) {
+            $aggregated_flights = $aggregated_flights->filter(function ($f) {
+                $type = strtoupper(trim(explode(',', (string) ($f['segments'][0][0]['fare_type'] ?? ''))[0]));
+                return $type === '' || in_array($type, ['PUBLIC', 'PUBLISHED', 'PUB'], true);
+            })->values();
+        }
+
+        return $aggregated_flights;
+    }
+
+    /**
+     * Date-price calendar on the results page: lowest price for one departure date
+     * (same route, cabin and travellers; a round trip keeps its length). Live, nothing stored.
+     */
+    public function datePrice(Request $request)
+    {
+        $v = $request->validate([
+            'origin' => 'required|alpha|size:3', 'destination' => 'required|alpha|size:3',
+            'trip' => 'required|in:oneway,round', 'class' => 'required|string|max:20',
+            'date' => 'required|date_format:d-m-Y', 'return_date' => 'nullable|date_format:d-m-Y',
+            'adults' => 'required|integer|min:1|max:9', 'children' => 'nullable|integer|min:0|max:9', 'infants' => 'nullable|integer|min:0|max:9',
+        ]);
+        $date = \Carbon\Carbon::createFromFormat('d-m-Y', $v['date'])->startOfDay();
+        if ($date->lt(\Carbon\Carbon::today()) || $date->gt(\Carbon\Carbon::today()->addYear())) {
+            return response()->json(['price' => null]);
+        }
+        $isB2B = auth()->check() && auth()->user()->isAgent();
+        $currency = activeCurrency();
+        // live every time (nothing stored)
+        $min = (function () use ($v, $isB2B, $currency) {
+            $creds = TravelPartner::where('status', 'active')->where('supplier_type', 'flight')->get();
+            if ($creds->isEmpty()) return null;
+            $flights = $this->supplierFlights($creds, [
+                'origin' => strtolower($v['origin']), 'destination' => strtolower($v['destination']), 'trip' => $v['trip'], 'class' => $v['class'],
+                'departure_date' => $v['date'], 'return_date' => $v['trip'] === 'round' ? ($v['return_date'] ?? '') : '',
+                'adults' => (int) $v['adults'], 'children' => (int) ($v['children'] ?? 0), 'infants' => (int) ($v['infants'] ?? 0),
+            ], $currency, $isB2B);
+            $to = $currency->currency_name;
+            return $flights->map(function ($f) use ($to) {
+                $seg = $f['segments'][0][0] ?? null;
+                if (!$seg || !isset($seg['price'])) return null;
+                $amount = (float) str_replace(',', '', (string) $seg['price']);
+                $from = $seg['currency'] ?? $to;
+                return $from === $to ? $amount : convertCurrency($amount, $from, $to);
+            })->filter(fn ($x) => $x !== null && $x > 0)->min();
+        })();
+
+        if ($min !== null && $isB2B) {
+            $min += auth()->user()->agentMarkupIn($currency->currency_name); // same as the results page
+        }
+
+        return response()->json([
+            'price'    => $min !== null ? round($min, 2) : null,
+            'currency' => $currency->currency_name,
+            'label'    => $min !== null ? number_format($min, 0) : null,
+        ]);
     }
 
     /**
@@ -429,8 +524,8 @@ private function toYmdFormat($date)
         $totalPassengers = $params['adults'] + $params['children'] + $params['infants'];
 
         return [
-            'origin' => $params['origin'],
-            'destination' => $params['destination'],
+            'origin' => strtoupper((string) $params['origin']),
+            'destination' => strtoupper((string) $params['destination']),
             'origin_name' => $this->get_airport_name($params['origin']),
             'destination_name' => $this->get_airport_name($params['destination']),
             'trip_type' => $params['trip_type'],
@@ -1318,8 +1413,8 @@ private function toYmdFormat($date)
      */
     public function cancelSupplierReservation(FlightBooking $booking): array
     {
-        if (!$booking->isReserved() || !empty($booking->booking_ticket_numbers)) {
-            return [false, 'Only a reserved booking that is not ticketed can be cancelled.'];
+        if (!$booking->canSupplierCancel()) {
+            return [false, 'Only a booking that is not ticketed yet can be cancelled.'];
         }
         $api_cred = $this->flightSupplierFor($booking);
         $orderId  = $booking->booking_order_id ?: ($booking->booking_response_json['data']['id'] ?? null);
@@ -1329,7 +1424,7 @@ private function toYmdFormat($date)
 
         try {
             $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(90)
-                ->post(url('/') . '/api/' . $api_cred->apiSlug() . '/cancel_order', $this->supplierCredentials($api_cred) + ['order_id' => $orderId])
+                ->post(url('/') . '/api/' . $api_cred->apiSlug() . '/cancel_order', $this->supplierCredentials($api_cred) + ['order_id' => $orderId, 'pnr' => $booking->booking_air_pnr])
                 ->json() ?? [];
         } catch (\Throwable $e) {
             $rep = ['success' => false, 'message' => $e->getMessage()];
@@ -1346,7 +1441,7 @@ private function toYmdFormat($date)
             'booking_response_error'  => '',
             'booking_ticket_response' => ['cancel' => $rep, 'cancelled_at' => now()->toDateTimeString()],
         ]);
-        return [true, 'Reservation (PNR ' . $booking->booking_air_pnr . ') has been cancelled.'];
+        return [true, 'Booking (PNR ' . $booking->booking_air_pnr . ') has been cancelled with the airline.'];
     }
 
     protected function flightSupplierFor(FlightBooking $booking): ?TravelPartner

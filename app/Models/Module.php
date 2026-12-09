@@ -17,6 +17,12 @@ class Module extends Model
         'sort_order',
     ];
 
+    /**
+     * Site features switched on/off from Admin → Modules that are not booking
+     * modules (no tab, no navbar item, no suppliers).
+     */
+    public const FEATURE_SLUGS = ['ai_search'];
+
     protected $casts = [
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
@@ -35,7 +41,19 @@ class Module extends Model
      */
     public function scopeActive($query)
     {
-        return $query->where('status', 'active')->orderBy('sort_order');
+        return $query->where('status', 'active')->whereNotIn('slug', self::FEATURE_SLUGS)->orderBy('sort_order');
+    }
+
+    /** Scope: booking modules only (Stay, Flight, Tours, ...) — without feature switches like AI Search. */
+    public function scopeBookable($query)
+    {
+        return $query->whereNotIn('slug', self::FEATURE_SLUGS);
+    }
+
+    /** Is the module / feature with this slug switched on? */
+    public static function isOn(string $slug): bool
+    {
+        return static::where('slug', $slug)->where('status', 'active')->exists();
     }
 
     /**

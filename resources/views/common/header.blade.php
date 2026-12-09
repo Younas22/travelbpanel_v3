@@ -47,8 +47,8 @@
      is the homepage cover from settings, used by several page backgrounds; a page
      can set its own with @section('cover_image', url) (admin → Pages header image). --}}
 <body class="@yield('page_class', $pageClass ?? '')" style="--cover-image: url('@yield('cover_image', getSettingImage('cover_image', 'homepage'))')">
-    <!-- Page Loader (not on the flight pages: search results, booking and invoice use skeleton loaders) -->
-    @unless(request()->is('flights/*', 'flight/*', 'flight_booking', 'payment/flight/*'))
+    <!-- Page Loader (not on the flight and hotel pages: results, details, booking and invoice use skeleton loaders) -->
+    @unless(request()->is('flights/*', 'flight/*', 'flight_booking', 'payment/flight/*', 'hotels/*', 'hotel/*', 'payment/hotel/*'))
     <div id="pageLoader">
         <div style="text-align: center;">
             <img id="loaderImage" src="{{ url('public/assets/images/loader/travel-compass-loader.gif') }}" alt="Loading...">

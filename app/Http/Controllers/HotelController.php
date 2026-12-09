@@ -56,7 +56,44 @@ class HotelController extends Controller
      * @param string $nationality
      * @return \Illuminate\View\View
      */
+    /**
+     * Results page with a skeleton loader (same flow as FlightsController::search):
+     *  1) first hit → the list page opens at once with placeholder cards (hotel.loading);
+     *  2) that page runs the real search in the background (?_load=1), which renders the
+     *     results page and keeps the HTML for this visitor;
+     *  3) the page then reloads and gets the finished results instantly.
+     */
     public function search(Request $request, $destination, $checkin, $checkout, $adult, $child, $room, $nationality)
+    {
+        $key = 'hotel_results_' . sha1(session()->getId() . '|' . $request->fullUrlWithoutQuery(['_load']));
+
+        if ($request->boolean('_load')) {
+            try {
+                $response = $this->runSearch($request, $destination, $checkin, $checkout, $adult, $child, $room, $nationality);
+                $html = $response instanceof \Illuminate\Contracts\View\View ? $response->render() : (string) $response;
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Hotel search failed: ' . $e->getMessage());
+                $html = view('hotel.list', ['error' => 'An error occurred while searching for hotels. Please try again.', 'hotel_search' => session('hotel_search')])->render();
+            }
+            \Illuminate\Support\Facades\Cache::store('file')->put($key, $html, now()->addMinutes(10));
+            return response()->json(['ready' => true]);
+        }
+
+        if (($html = \Illuminate\Support\Facades\Cache::store('file')->pull($key)) !== null) {
+            return response($html);
+        }
+
+        return view('hotel.loading', [
+            'city'     => ucwords(str_replace('-', ' ', urldecode((string) $destination))),
+            'checkin'  => $checkin,
+            'checkout' => $checkout,
+            'guests'   => (int) $adult + (int) $child,
+            'rooms'    => (int) $room,
+        ]);
+    }
+
+    /** The actual supplier search + results page (used by search()). */
+    protected function runSearch(Request $request, $destination, $checkin, $checkout, $adult, $child, $room, $nationality)
     {
         try {
 
@@ -253,7 +290,42 @@ class HotelController extends Controller
      * @param string $supplier_name
      * @return \Illuminate\View\View
      */
+    /**
+     * Details page with a skeleton loader (same flow as search()): first hit shows
+     * hotel.details-loading, which loads the real page in the background (?_load=1).
+     */
     public function details($hotel_id, $hotel_name, $checkin, $checkout, $adults, $childs, $rooms, $supplier_name)
+    {
+        $request = request();
+        $key = 'hotel_details_' . sha1(session()->getId() . '|' . $request->fullUrlWithoutQuery(['_load']));
+
+        if ($request->boolean('_load')) {
+            try {
+                $response = $this->runDetails($hotel_id, $hotel_name, $checkin, $checkout, $adults, $childs, $rooms, $supplier_name);
+                $html = $response instanceof \Illuminate\Contracts\View\View ? $response->render() : (string) $response;
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Hotel details failed: ' . $e->getMessage());
+                $html = view('hotel.details', ['error' => 'Hotel not found.'])->render();
+            }
+            \Illuminate\Support\Facades\Cache::store('file')->put($key, $html, now()->addMinutes(10));
+            return response()->json(['ready' => true]);
+        }
+
+        if (($html = \Illuminate\Support\Facades\Cache::store('file')->pull($key)) !== null) {
+            return response($html);
+        }
+
+        return view('hotel.details-loading', [
+            // the URL slug of a name without dashes reads badly ("Pyramisahotelapartments")
+            'name'     => str_contains((string) $hotel_name, '-') ? ucwords(str_replace('-', ' ', urldecode((string) $hotel_name))) : 'Hotel details',
+            'checkin'  => $checkin,
+            'checkout' => $checkout,
+            'guests'   => (int) $adults + (int) $childs,
+        ]);
+    }
+
+    /** The actual hotel details page (used by details()). */
+    protected function runDetails($hotel_id, $hotel_name, $checkin, $checkout, $adults, $childs, $rooms, $supplier_name)
     {
         try {
             // Handle manual hotel supplier from local database

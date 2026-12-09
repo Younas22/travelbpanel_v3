@@ -12,6 +12,10 @@ class AiSearchController extends Controller
      */
     public function flights(Request $request, AiFlightSearch $search)
     {
+        if (!\App\Models\Module::isOn('ai_search')) {
+            return response()->json(['success' => false, 'message' => 'Search with AI is not active at the moment.'], 403);
+        }
+
         $data = $request->validate([
             'query' => 'required|string|min:3|max:500',
         ]);

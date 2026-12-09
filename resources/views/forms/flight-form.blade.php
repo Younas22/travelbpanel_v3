@@ -54,7 +54,8 @@
                     </div>
                 </div>
 
-                <!-- Fare types (all on by default; sent with the search as ?fare_types=) -->
+                <!-- Fare types (all on by default; sent with the search as ?fare_types=) — B2B (agents) only -->
+                @if(auth()->check() && auth()->user()->isAgent())
                 @php
                     $fareTypeOptions = ['PUB_NEG' => 'PUB/NEG', 'NET' => 'NET', 'TOP' => 'TOP', 'LOW_CHA' => 'LOW/CHA', 'VFR' => 'VFR'];
                     $selectedFareTypes = array_filter(explode(',', (string) request('fare_types')));
@@ -78,13 +79,8 @@
                         @endforeach
                     </div>
                 </div>
+                @endif
 
-                <!-- AI search entry point (homepage only), locked for now -->
-                <button type="button" id="aiSearchBtn" class="ai-search-btn is-locked" disabled aria-disabled="true" title="{{ t('flightform.coming_soon') }}" aria-label="Search with AI ({{ t('flightform.coming_soon') }})">
-                    <i class="fas fa-wand-magic-sparkles"></i>
-                    <span>Search with AI</span>
-                    <i class="fas fa-lock ff-lock"></i>
-                </button>
             </div>
 
             <!-- Input Fields Row -->

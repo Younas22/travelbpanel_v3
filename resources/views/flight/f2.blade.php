@@ -78,7 +78,8 @@
                 for ($i = 0; $i < count($leg) - 1; $i++) { if ($l = $layover($leg[$i], $leg[$i + 1])) $out[] = $l; }
                 return $out;
             };
-            // Fare type badge (PUB / NEG / CORP / VFR …) + content source badge (GDS / NDC) — shown only when the supplier sends them
+            // Fare type badge (PUB / NEG / CORP / VFR …) + content source badge (GDS / NDC) — shown only when the supplier sends them, B2B (agents) only
+            $isB2B = auth()->check() && auth()->user()->isAgent();
             $fareCode = function ($raw) {
                 $t = strtoupper(trim(explode(',', (string) $raw)[0] ?? ''));
                 $map = ['PUBLISHED' => 'PUB', 'NEGOTIATED' => 'NEG', 'CORPORATE' => 'CORP', 'PRIVATE' => 'PRV'];
@@ -161,6 +162,63 @@
             </div>
         </div>
 
+        @php
+            // Date-price calendar: the searched date + the next 19 days; prices load per date (FlightsController::datePrice)
+            $dcRoute = request()->route();
+            $dcParams = $dcRoute ? $dcRoute->parameters() : [];
+            $dcIsRound = ($dcParams['trip'] ?? '') === 'round';
+            try { $dcStart = \Carbon\Carbon::createFromFormat('d-m-Y', $dcParams['departure_date'] ?? '')->startOfDay(); } catch (\Throwable $e) { $dcStart = null; }
+            try { $dcReturn = $dcIsRound ? \Carbon\Carbon::createFromFormat('d-m-Y', $dcParams['return_date'] ?? '')->startOfDay() : null; } catch (\Throwable $e) { $dcReturn = null; }
+            $dcDays = [];
+            if ($dcStart && $dcRoute && $dcRoute->getName() === 'search') {
+                $dcTripLen = $dcReturn ? $dcStart->diffInDays($dcReturn) : 0;
+                for ($d = 0; $d < 20; $d++) {
+                    $day = $dcStart->copy()->addDays($d);
+                    $ret = $dcReturn ? $day->copy()->addDays($dcTripLen) : null;
+                    $p = array_merge($dcParams, ['departure_date' => $day->format('d-m-Y')], $ret ? ['return_date' => $ret->format('d-m-Y')] : []);
+                    $dcDays[] = ['date' => $day, 'ret' => $ret, 'url' => route('search', $p), 'current' => $d === 0];
+                }
+                // traveller counts: a one-way URL has no return date, so its segments shift left
+                $dcPax = $dcIsRound
+                    ? [(int) ($dcParams['adult'] ?? 1), (int) ($dcParams['child'] ?? 0), (int) ($dcParams['infant'] ?? 0)]
+                    : [(int) ($dcParams['return_date'] ?? 1), (int) ($dcParams['adult'] ?? 0), (int) ($dcParams['child'] ?? 0)];
+            }
+        @endphp
+        @if(count($dcDays))
+            <div class="fl-datecal" id="flDateCal"
+                 data-url="{{ route('flights.date-price') }}"
+                 data-origin="{{ strtoupper($dcParams['origin']) }}" data-destination="{{ strtoupper($dcParams['destination']) }}"
+                 data-trip="{{ $dcParams['trip'] }}" data-class="{{ $dcParams['flight_type'] }}"
+                 data-adults="{{ $dcPax[0] }}" data-children="{{ $dcPax[1] }}" data-infants="{{ $dcPax[2] }}">
+                <button type="button" class="fl-datecal-nav is-prev" aria-label="Previous dates"><i class="fas fa-chevron-left"></i></button>
+                <div class="fl-datecal-track">
+                    @foreach($dcDays as $day)
+                        <a href="{{ $day['url'] }}" class="fl-datecal-day {{ $day['current'] ? 'is-current' : '' }}"
+                           data-date="{{ $day['date']->format('d-m-Y') }}" @if($day['ret']) data-return="{{ $day['ret']->format('d-m-Y') }}" @endif
+                           @if($day['current']) aria-current="date" @endif>
+                            <span class="fl-datecal-dow">{{ $day['date']->format('D') }}</span>
+                            <b class="fl-datecal-date">{{ $day['date']->format('d M') }}</b>
+                            @if($day['current'])
+                                {{-- the searched date: lowest price of the flights on this page --}}
+                                <span class="fl-datecal-price" id="flDateCalCurrent">@if(!empty($prices)){{ $activeCurrency->currency_name }} {{ number_format($minPrice, 0) }}@else<span class="fl-datecal-dot"></span>@endif</span>
+                            @else
+                                <span class="fl-datecal-price is-loading"><span class="fl-datecal-dot"></span></span>
+                            @endif
+                        </a>
+                    @endforeach
+                </div>
+                <button type="button" class="fl-datecal-nav is-next" aria-label="Next dates"><i class="fas fa-chevron-right"></i></button>
+            </div>
+        @endif
+
+        @if(!empty($pendingSuppliers))
+            <!-- Live search per supplier: each supplier's flights are added to this list when it answers -->
+            <div class="fl-more" id="flMore" role="status" data-suppliers='@json($pendingSuppliers)'>
+                <span class="fl-more-spin"><i class="fas fa-plane"></i></span>
+                <span id="flMoreText">Searching airlines and fares live… flights are added here as they come.</span>
+            </div>
+        @endif
+
         <div class="tl-main">
             <!-- Filters -->
             <aside class="tl-sidebar" id="filterSidebar">
@@ -183,7 +241,7 @@
                 @endif
 
                 <!-- Stops -->
-                <div class="tl-group">
+                <div class="tl-group" id="flStopsGroup">
                     <div class="tl-group-title">{{ t('flightlist.stops') }}</div>
                     <label class="tl-check"><span><input type="radio" name="stops" value="" checked> {{ t('flightlist.all_flights') }}</span></label>
                     @foreach ($check_stops as $stop_count => $value)
@@ -250,7 +308,7 @@
                 </div>
 
                 <!-- Luggage -->
-                <div class="tl-group">
+                <div class="tl-group" id="flBagGroup">
                     <div class="tl-group-title">{{ t('flightlist.luggage') }}</div>
                     @foreach($displayed_baggage as $baggage)
                         <label class="tl-check"><span><input type="checkbox" class="baggage-checkbox" value="{{ $baggage }}"> {{ $baggage }}</span></label>
@@ -258,7 +316,7 @@
                 </div>
 
                 <!-- Airlines -->
-                <div class="tl-group">
+                <div class="tl-group" id="flAirlineGroup">
                     <div class="tl-group-title">{{ t('flightlist.preferred_airlines') }}</div>
                     @foreach ($airline_map as $code => $name)
                         <label class="tl-check airline-filter" data-airline="{{ $code }}">
@@ -275,6 +333,23 @@
             <!-- Results -->
             <div class="tl-results-col">
                 <div class="fl-results" id="flResults">
+                    @if(!empty($flShell) && !empty($pendingSuppliers))
+                        <!-- placeholders until the first supplier answers -->
+                        <div class="fl-skel-page" id="flSkelCards" aria-hidden="true">
+                            @for($c = 0; $c < 4; $c++)
+                                <article class="fl-card fl-skel-card" style="--i: {{ $c }}">
+                                    <div class="fl-skel-main">
+                                        <div class="fl-skel-airline"><span class="sk sk-logo"></span><span class="sk sk-name"></span><span class="sk sk-chip"></span></div>
+                                        @for($l = 0; $l < ($isRound ? 2 : 1); $l++)
+                                            <div class="fl-skel-leg"><div><span class="sk sk-time"></span><span class="sk sk-small"></span></div><span class="sk sk-track"></span><div class="is-end"><span class="sk sk-time"></span><span class="sk sk-small"></span></div></div>
+                                        @endfor
+                                        <div class="fl-skel-extras"><span class="sk sk-chip"></span><span class="sk sk-chip"></span></div>
+                                    </div>
+                                    <div class="fl-skel-price"><span class="sk sk-small"></span><span class="sk sk-amount"></span><span class="sk sk-book"></span></div>
+                                </article>
+                            @endfor
+                        </div>
+                    @endif
                     @foreach($flights_data as $key => $segment)
                         @php
                             $first = $segment['segments'][0][0];
@@ -314,7 +389,7 @@
                                     $fbBrand  = $first['branded_fare'] ?? null;
                                     $fbSource = $sourceCode($first['source'] ?? null);
                                 @endphp
-                                @if($fbFare || $fbSource)
+                                @if($isB2B && ($fbFare || $fbSource))
                                     <div class="fl-fare-badges">
                                         @if($fbFare)
                                             <span class="fl-fare-badge-wrap" title="{{ $fareTypeLabel($first['fare_type']) }} fare">
@@ -405,7 +480,7 @@
                                             <span>{{ $legIndex === 0 ? t('flightlist.outbound') : t('flightform.return') }}</span>
                                             <b>{{ $leg[0]['departure']['airport'] }} <i class="fas fa-arrow-right"></i> {{ end($leg)['arrival']['airport'] }}</b>
                                             <small>{{ $leg[0]['departure']['date_convert'] ?? '' }}</small>
-                                            @if($legIndex === 0 && !empty($first['fare_type']))<small class="fl-faretype-chip"><i class="fas fa-tag"></i> Fare: {{ $fareTypeLabel($first['fare_type']) }}</small>@endif
+                                            @if($isB2B && $legIndex === 0 && !empty($first['fare_type']))<small class="fl-faretype-chip"><i class="fas fa-tag"></i> Fare: {{ $fareTypeLabel($first['fare_type']) }}</small>@endif
                                         </div>
                                         @foreach($leg as $segIndex => $seg)
                                             @if($segIndex > 0 && ($lay = $layover($leg[$segIndex - 1], $seg)))
@@ -632,6 +707,95 @@
             noMatch.hidden = !(flightCards.length && visible === 0);
         }
 
+        // Flights of suppliers that answered later (#flMore): add their cards, airlines and
+        // price / duration range to this page, keep the visitor's filters and sort
+        window.flAppendCards = function (doc) {
+            const cards = Array.from(doc.querySelectorAll('.flight-card'));
+            const batch = 'b' + Date.now();
+            cards.forEach(function (card) {
+                card.dataset.index = flightCards.length;
+                card.querySelectorAll('[data-fl-open]').forEach(btn => {
+                    const modal = card.querySelector('#' + CSS.escape(btn.dataset.flOpen));
+                    if (modal) { modal.id = modal.id + batch; btn.dataset.flOpen = modal.id; }
+                    btn.addEventListener('click', function () {
+                        document.getElementById(btn.dataset.flOpen).hidden = false;
+                        document.body.classList.add('overflow-hidden');
+                    });
+                });
+                card.querySelectorAll('.fl-modal').forEach(modal => modal.addEventListener('click', function (e) {
+                    if (e.target === modal || e.target.closest('[data-fl-close]')) { modal.hidden = true; document.body.classList.remove('overflow-hidden'); }
+                }));
+                results.insertBefore(card, noMatch);
+                flightCards.push(card);
+            });
+
+            const skel = document.getElementById('flSkelCards');
+            if (skel && cards.length) skel.remove();
+
+            // filter options the page did not have yet (stops, luggage, airlines)
+            function mergeOptions(groupId, itemSel, keyOf, onAdd) {
+                const group = document.getElementById(groupId), src = doc.getElementById(groupId);
+                if (!group || !src) return;
+                const have = new Set(Array.from(group.querySelectorAll(itemSel)).map(keyOf));
+                src.querySelectorAll(itemSel).forEach(function (item) {
+                    const k = keyOf(item);
+                    if (have.has(k)) return;
+                    have.add(k);
+                    group.appendChild(item);
+                    onAdd(item);
+                });
+            }
+            mergeOptions('flStopsGroup', 'label.tl-check', l => l.querySelector('input').value, function (l) {
+                l.querySelector('input').addEventListener('change', function () { selectedStops = this.value; filterFlights(); });
+            });
+            mergeOptions('flBagGroup', 'label.tl-check', l => l.querySelector('input').value, function (l) {
+                l.querySelector('input').addEventListener('change', function () {
+                    selectedBaggage = this.checked ? selectedBaggage.concat(this.value) : selectedBaggage.filter(x => x !== this.value);
+                    filterFlights();
+                });
+            });
+            mergeOptions('flAirlineGroup', '.airline-filter', l => l.dataset.airline, function (l) {
+                l.querySelector('.airline-checkbox').addEventListener('change', function () {
+                    const v = l.dataset.airline;
+                    selectedAirlines = this.checked ? selectedAirlines.concat(v) : selectedAirlines.filter(x => x !== v);
+                    filterFlights();
+                });
+            });
+
+            // widen the price / duration sliders; a handle at its old end moves to the new end
+            const firstBatch = flightCards.length === cards.length;
+            function widen(minId, maxId, attr) {
+                const vals = flightCards.map(c => parseFloat(c.dataset[attr])).filter(v => !isNaN(v));
+                if (!vals.length) return;
+                const lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+                const a = document.getElementById(minId), b = document.getElementById(maxId);
+                const atLo = firstBatch || parseFloat(a.value) <= parseFloat(a.min), atHi = firstBatch || parseFloat(b.value) >= parseFloat(b.max);
+                [a, b].forEach(el => {
+                    const min = firstBatch ? lo : Math.min(lo, parseFloat(el.min)), max = firstBatch ? hi : Math.max(hi, parseFloat(el.max));
+                    el.min = -1e12; el.max = 1e12; el.min = min; el.max = max;
+                });
+                if (atLo) a.value = a.min;
+                if (atHi) b.value = b.max;
+                a.dispatchEvent(new Event('input'));
+            }
+            widen('priceMinSlider', 'priceMaxSlider', 'price');
+            widen('durationMinSlider', 'durationMaxSlider', 'duration');
+
+            // the searched date in the date-price calendar: lowest price so far
+            const calCur = document.getElementById('flDateCalCurrent');
+            const prices = flightCards.map(c => parseFloat(c.dataset.price)).filter(v => !isNaN(v));
+            if (calCur && prices.length) calCur.textContent = @json($activeCurrency->currency_name) + ' ' + Math.round(Math.min.apply(null, prices)).toLocaleString('en-US');
+
+            // keep the chosen order; the default order is cheapest first
+            if (sortSelect.value === 'default') {
+                flightCards.slice().sort((a, b) => a.dataset.price - b.dataset.price).forEach((c, i) => { c.dataset.index = i; results.insertBefore(c, noMatch); });
+            } else {
+                sortSelect.dispatchEvent(new Event('change'));
+            }
+            filterFlights();
+            return cards.length;
+        };
+
         @if($flAgent)
         // Agent's fee: every shown price = base price + fee. Changing it updates the cards,
         // the fee boxes, the price filter and the sort right away, then saves it.
@@ -730,6 +894,77 @@
     });
     // back button (page restored from cache) → hide it again
     window.addEventListener('pageshow', function () { sk.hidden = true; document.body.classList.remove('fl-skel-lock'); });
+})();
+</script>
+
+<script>
+// Date-price calendar: load each date's lowest price (2 at a time), scroll with the arrows
+(function () {
+    var cal = document.getElementById('flDateCal');
+    if (!cal) return;
+    var track = cal.querySelector('.fl-datecal-track');
+    cal.querySelector('.is-prev').addEventListener('click', function () { track.scrollBy({ left: -track.clientWidth * 0.8, behavior: 'smooth' }); });
+    cal.querySelector('.is-next').addEventListener('click', function () { track.scrollBy({ left: track.clientWidth * 0.8, behavior: 'smooth' }); });
+
+    var queue = Array.prototype.slice.call(cal.querySelectorAll('.fl-datecal-day:not(.is-current) .fl-datecal-price.is-loading'));
+    function next() {
+        var el = queue.shift();
+        if (!el) return;
+        var day = el.closest('.fl-datecal-day');
+        var q = new URLSearchParams({
+            origin: cal.dataset.origin, destination: cal.dataset.destination, trip: cal.dataset.trip, 'class': cal.dataset['class'],
+            date: day.dataset.date, adults: cal.dataset.adults, children: cal.dataset.children, infants: cal.dataset.infants
+        });
+        if (day.dataset['return']) q.set('return_date', day.dataset['return']);
+        fetch(cal.dataset.url + '?' + q.toString(), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                el.classList.remove('is-loading');
+                if (d && d.price) { el.textContent = d.currency + ' ' + d.label; }
+                else { el.textContent = '—'; el.classList.add('is-empty'); }
+            })
+            .catch(function () { el.classList.remove('is-loading'); el.textContent = '—'; el.classList.add('is-empty'); })
+            .then(next);
+    }
+    next(); next(); // two requests at a time
+})();
+</script>
+
+
+<script>
+// Live search per supplier (#flMore): each supplier's flights are added to the list as it answers
+(function () {
+    var bar = document.getElementById('flMore');
+    if (!bar) return;
+    var suppliers = JSON.parse(bar.dataset.suppliers || '[]');
+    var left = suppliers.length, total = 0, text = document.getElementById('flMoreText');
+    function finish() {
+        var skel = document.getElementById('flSkelCards');
+        if (skel) skel.remove();
+        if (!total) {
+            document.getElementById('flNoMatch').hidden = false;
+            var cur = document.getElementById('flDateCalCurrent');
+            if (cur) cur.textContent = '—';
+        }
+        bar.classList.add('is-done');
+        text.textContent = total ? total + ' flights found.' : 'No flights found for this search.';
+        setTimeout(function () { bar.hidden = true; }, total ? 3000 : 0);
+    }
+    function whenReady(fn) { if (window.flAppendCards) fn(); else setTimeout(function () { whenReady(fn); }, 100); }
+    suppliers.forEach(function (id) {
+        var url = new URL(window.location.href);
+        url.searchParams.set('_load', '1');
+        url.searchParams.set('_supplier', id);
+        fetch(url.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' })
+            .then(function (r) { return r.text().then(function (t) { return [t, parseInt(r.headers.get('X-Flight-Count') || '0', 10)]; }); })
+            .then(function (res) {
+                if (res[1] > 0) {
+                    var doc = new DOMParser().parseFromString(res[0], 'text/html');
+                    whenReady(function () { total += window.flAppendCards(doc); if (--left <= 0) finish(); });
+                } else if (--left <= 0) { whenReady(finish); }
+            })
+            .catch(function () { if (--left <= 0) whenReady(finish); });
+    });
 })();
 </script>
 @endsection

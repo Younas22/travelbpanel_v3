@@ -124,6 +124,7 @@ class PkfareController extends BaseController
             'destination'      => 'required|string|size:3',
             'type'             => 'required|in:oneway,round',
             'departure_date'   => 'required|date',
+            'return_date'      => 'required_if:type,round|nullable|date',
             'adults'           => 'required|integer|min:1',
             'children'         => 'nullable|integer|min:0',
             'infants'          => 'nullable|integer|min:0',
@@ -136,11 +137,6 @@ class PkfareController extends BaseController
         if ($validator->fails()) {
             return $this->sendError('Validation Error.', $validator->errors());
         }
-        // round trip comes later: only one-way is integrated
-        if ($input['type'] !== 'oneway') {
-            return $this->sendResponse(['msg' => 'no_result'], 'PKFARE: only one-way search is enabled.');
-        }
-
         try {
             [$json, $status, $raw] = $this->call($this->creds($input), '/json/shoppingV10', ['search' => $this->searchBody($input)]);
         } catch (\Throwable $e) {
@@ -160,6 +156,15 @@ class PkfareController extends BaseController
         return $results
             ? $this->sendResponse(array_slice($results, 0, 200), 'Successfully retrieved flights.')
             : $this->sendResponse(['msg' => 'no_result'], 'No flights found.');
+    }
+
+    /** journey_0 (outbound) and, for round trips, journey_1 (return) from booking_data. */
+    private static function journeys(array $bd): array
+    {
+        if (!empty($bd['journeys']) && is_array($bd['journeys'])) {
+            return $bd['journeys'];
+        }
+        return ['journey_0' => $bd['journey'] ?? []];
     }
 
     /** A segment as PKFARE's pricing / booking "journeys" expect it. */
@@ -188,12 +193,12 @@ class PkfareController extends BaseController
         $input = $request->all();
         $creds = $this->creds($input);
         $bd = is_string($input['booking_data'] ?? null) ? json_decode($input['booking_data'], true) : ($input['booking_data'] ?? null);
-        if (!$creds || !is_array($bd) || empty($bd['journey'])) {
+        if (!$creds || !is_array($bd) || empty(self::journeys($bd)['journey_0'])) {
             return $this->sendError('Missing credentials or booking data.', [], 422);
         }
 
         $payload = ['pricing' => array_filter([
-            'journeys'    => ['journey_0' => $bd['journey']],
+            'journeys'    => self::journeys($bd),
             'adults'      => (int) ($bd['adults'] ?? 1),
             'children'    => (int) ($bd['children'] ?? 0),
             'infants'     => (int) ($bd['infants'] ?? 0),
@@ -221,18 +226,26 @@ class PkfareController extends BaseController
             + ((float) ($sol['infFare'] ?? 0) + (float) ($sol['infTax'] ?? 0)) * $i
             + (float) ($sol['qCharge'] ?? 0) + (float) ($sol['tktFee'] ?? 0) + (float) ($sol['platformServiceFee'] ?? 0) + (float) ($sol['merchantFee'] ?? 0);
 
-        // the priced segments (booking code may change) in journey order
+        // the priced segments (booking code may change) in journey order, per journey
         $segments = collect($json['data']['segments'] ?? [])->keyBy('segmentId');
-        $flight = collect($json['data']['flights'] ?? [])->firstWhere('flightId', $sol['journeys']['journey_0'][0] ?? null);
-        $ids = $flight['segmentIds'] ?? $flight['segmengtIds'] ?? [];
-        $journey = collect($ids)->map(fn ($id) => $segments[$id] ?? null)->filter()->map(fn ($g) => self::journeySegment($g))->values()->all();
+        $flightsById = collect($json['data']['flights'] ?? [])->keyBy('flightId');
+        $journeys = [];
+        $flight = null;
+        foreach (self::journeys($bd) as $key => $orig) {
+            $f = $flightsById[$sol['journeys'][$key][0] ?? null] ?? null;
+            $flight = $flight ?? $f;
+            $ids = $f['segmentIds'] ?? $f['segmengtIds'] ?? [];
+            $priced = collect($ids)->map(fn ($id) => $segments[$id] ?? null)->filter()->map(fn ($g) => self::journeySegment($g))->values()->all();
+            $journeys[$key] = $priced ?: $orig;
+        }
 
         return $this->sendResponse(array_merge($bd, [
             'priced'      => true,
             'solution'    => $sol,
             'solution_id' => $sol['solutionId'] ?? $bd['solution_id'] ?? null,
             'solution_key'=> $sol['solutionKey'] ?? $bd['solution_key'] ?? null,
-            'journey'     => $journey ?: $bd['journey'],
+            'journey'     => $journeys['journey_0'],
+            'journeys'    => $journeys,
             'currency'    => $sol['currency'] ?? $bd['currency'] ?? null,
             'amount'      => number_format($total, 2, '.', ''),
             'last_tkt'    => $flight['latestTktTime'] ?? $flight['lastTktTime'] ?? $bd['last_tkt'] ?? null,
@@ -254,7 +267,7 @@ class PkfareController extends BaseController
         $user = json_decode((string) ($input['user_data'] ?? ''), true) ?: [];
         $fail = fn (string $msg, $resp = '') => $this->sendResponse([['status' => true, 'response' => $resp, 'Prn' => '', 'order_id' => null, 'response_error' => $msg]], 'false.');
 
-        if (!$creds || !is_array($bd) || empty($bd['journey']) || !$guests) {
+        if (!$creds || !is_array($bd) || empty(self::journeys($bd)['journey_0']) || !$guests) {
             return $fail('PKFARE booking: missing credentials, flight or travellers.');
         }
         $sol = $bd['solution'] ?? [];
@@ -272,7 +285,7 @@ class PkfareController extends BaseController
                 'infTax'     => $sol['infTax'] ?? null,
                 'brandFare'  => $sol['brandFare'] ?? null,
                 'multiTags'  => (object) ($sol['multiTags'] ?? []),
-                'journeys'   => ['journey_0' => $bd['journey']],
+                'journeys'   => self::journeys($bd),
             ], fn ($v) => $v !== null),
             'contact'    => $this->contact($user, $guests),
         ]];
@@ -295,6 +308,34 @@ class PkfareController extends BaseController
             'order_id'       => $json['data']['orderNum'],
             'response_error' => '',
         ]], 'successfully.');
+    }
+
+    /**
+     * CancelOrder: cancel an unticketed PKFARE order and its PNR.
+     * Input: order_id (orderNum), pnr. "Already cancelled" (B041) counts as success.
+     */
+    public function cancel_order(Request $request)
+    {
+        $input = $request->all();
+        $creds = $this->creds($input);
+        if (!$creds || empty($input['order_id'])) {
+            return $this->sendError('Missing credentials or order id.', [], 422);
+        }
+        try {
+            [$json, $status, $raw] = $this->call($creds, '/json/cancel', ['cancel' => array_filter([
+                'orderNum'   => (string) $input['order_id'],
+                'virtualPnr' => $input['pnr'] ?? null,
+            ])], 60);
+        } catch (\Throwable $e) {
+            return $this->sendError('PKFARE cancel not reachable: ' . $e->getMessage(), [], 502);
+        }
+        $code = $json['errorCode'] ?? null;
+        if ($code !== '0' && $code !== 'B041') {
+            Log::info('PKFARE cancel error', ['status' => $status, 'code' => $code, 'msg' => $json['errorMsg'] ?? substr($raw, 0, 300)]);
+            $msg = trim(($code ?? 'http_' . $status) . ' ' . ($json['errorMsg'] ?? 'Cancel failed.'));
+            return $this->sendError($msg, ['errors' => [['detail' => $msg]]], 422);
+        }
+        return $this->sendResponse($json, 'Cancelled.');
     }
 
     /** Travellers from the checkout form → PKFARE passengers (infants linked to an adult). */
@@ -345,6 +386,23 @@ class PkfareController extends BaseController
 
     private function searchBody(array $input, ?int $solutions = null): array
     {
+        $cabin = self::CABINS[$input['class']] ?? 'Economy';
+        $from = strtoupper($input['origin']);
+        $to = strtoupper($input['destination']);
+        $legs = [[
+            'cabinClass'    => $cabin,
+            'origin'        => $from,
+            'destination'   => $to,
+            'departureDate' => Carbon::parse($input['departure_date'])->format('Y-m-d'),
+        ]];
+        if (($input['type'] ?? 'oneway') === 'round' && !empty($input['return_date'])) {
+            $legs[] = [
+                'cabinClass'    => $cabin,
+                'origin'        => $to,
+                'destination'   => $from,
+                'departureDate' => Carbon::parse($input['return_date'])->format('Y-m-d'),
+            ];
+        }
         return [
             'adults'        => (int) $input['adults'],
             'children'      => (int) ($input['children'] ?? 0),
@@ -352,16 +410,11 @@ class PkfareController extends BaseController
             'nonstop'       => 0,
             'airline'       => '',
             'solutions'     => $solutions ?? 0, // 0 = PKFARE's default amount
-            'searchAirLegs' => [[
-                'cabinClass'    => self::CABINS[$input['class']] ?? 'Economy',
-                'origin'        => strtoupper($input['origin']),
-                'destination'   => strtoupper($input['destination']),
-                'departureDate' => Carbon::parse($input['departure_date'])->format('Y-m-d'),
-            ]],
+            'searchAirLegs' => $legs,
         ];
     }
 
-    /** One result per solution: [[segments of journey_0]], in the shared flight format. */
+    /** One result per solution: [[outbound segments], [return segments]], in the shared flight format. */
     private function mapSolutions(array $data, array $input): array
     {
         $flights = collect($data['flights'] ?? [])->keyBy('flightId');
@@ -371,10 +424,16 @@ class PkfareController extends BaseController
         $results = [];
 
         foreach ($data['solutions'] as $sol) {
-            $flight = $flights[$sol['journeys']['journey_0'][0] ?? null] ?? null;
-            if (!$flight) continue;
-            $segs = collect($flight['segmengtIds'] ?? $flight['segmentIds'] ?? [])->map(fn ($id) => $segments[$id] ?? null)->filter()->values();
-            if ($segs->isEmpty()) continue;
+            $keys = ($input['type'] ?? 'oneway') === 'round' ? ['journey_0', 'journey_1'] : ['journey_0'];
+            $legs = [];
+            foreach ($keys as $key) {
+                $f = $flights[$sol['journeys'][$key][0] ?? null] ?? null;
+                $sg = $f ? collect($f['segmengtIds'] ?? $f['segmentIds'] ?? [])->map(fn ($id) => $segments[$id] ?? null)->filter()->values() : collect();
+                if ($sg->isEmpty()) continue 2;
+                $legs[$key] = [$f, $sg];
+            }
+            $flight = $legs['journey_0'][0];
+            $journeys = array_map(fn ($l) => $l[1]->map(fn ($g) => self::journeySegment($g))->all(), $legs);
 
             $a = (int) ($sol['adults'] ?? $input['adults']);
             $c = (int) ($sol['children'] ?? 0);
@@ -386,9 +445,9 @@ class PkfareController extends BaseController
             $total = $adt * $a + $chd * $c + $inf * $i + $extra;
             $money = fn ($v) => number_format($v, 2, '.', '');
             $bag = $sol['baggageMap']['ADT'][0] ?? [];
-            $journey = $segs->map(fn ($g) => self::journeySegment($g))->all();
-            $minutes = (int) ($flight['journeyTime'] ?? 0);
-
+            $route = [];
+            foreach ($legs as [$legFlight, $segs]) {
+            $minutes = (int) ($legFlight['journeyTime'] ?? 0);
             $out = [];
             foreach ($segs as $seg) {
                 $dep = Carbon::parse(($seg['strDepartureDate'] ?? '') . ' ' . ($seg['strDepartureTime'] ?? '00:00'));
@@ -442,15 +501,19 @@ class PkfareController extends BaseController
                         'adults'       => $a,
                         'children'     => $c,
                         'infants'      => $i,
-                        'journey'      => $journey,
+                        'journey'      => $journeys['journey_0'],
+                        'journeys'     => $journeys,
+                        'type'         => $input['type'] ?? 'oneway',
                     ],
                     'redirect_url'   => '',
                     'refundable'     => '',
                     'supplier'       => 'pkfare',
-                    'type'           => 'oneway',
+                    'type'           => $input['type'] ?? 'oneway',
                 ];
             }
-            $results[] = ['segments' => [$out]];
+            $route[] = $out;
+            }
+            $results[] = ['segments' => $route];
         }
 
         return $results;

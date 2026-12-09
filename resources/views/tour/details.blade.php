@@ -251,7 +251,7 @@
                     <b>{{ $active_currency->currency_name }} {{ number_format($tdTotal) }}</b>
                 </div>
 
-                <a href="{{ $tdBookingUrl }}" class="td-book-btn" id="tdBookBtn" data-pax="{{ $adults + $children }}">
+                <a href="{{ $tdBookingUrl }}" class="td-book-btn" id="tdBookBtn" data-skeleton="booking" data-pax="{{ $adults + $children }}">
                     <i class="fas fa-calendar-check"></i> {{ t('tourlist.book_now') }}
                 </a>
                 <p class="td-secure"><i class="fas fa-shield-halved"></i> {{ t('tourlist.secure_booking') }}</p>
