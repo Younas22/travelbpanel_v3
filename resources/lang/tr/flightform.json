@@ -23,5 +23,6 @@
     "date": "Tarih",
     "multi_city": "Çoklu şehir",
     "coming_soon": "Yakında",
-    "fare_types": "Ücret türleri"
+    "fare_types": "Ücret türleri",
+    "select_airport": "Havalimanı seçin"
 }

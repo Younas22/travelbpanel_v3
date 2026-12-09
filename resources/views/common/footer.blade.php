@@ -1056,6 +1056,15 @@
     function submitFlightForm(e) {
         e.preventDefault();
 
+        // From / To can start blank (FLIGHT_DEFAULT_FROM / _TO) — open the picker instead of searching
+        for (const [valueId, btnId] of [['flightFromValue', 'flightFromBtn'], ['flightToValue', 'flightToBtn']]) {
+            const field = document.getElementById(valueId);
+            if (field && !field.value.trim()) {
+                document.getElementById(btnId)?.click();
+                return;
+            }
+        }
+
         // Show flight loader
         showPageLoader('flight');
 

@@ -68,6 +68,14 @@ return [
     'timezone' => 'UTC',
 
     /*
+    | Flight search form: default From / To airport codes on the home page
+    | (e.g. FLIGHT_DEFAULT_FROM=DXB). Set to an empty value to leave the
+    | field blank; leave the line out to keep DXB / LHE.
+    */
+    'flight_default_from' => env('FLIGHT_DEFAULT_FROM', 'DXB'),
+    'flight_default_to' => env('FLIGHT_DEFAULT_TO', 'LHE'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

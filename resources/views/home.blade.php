@@ -97,7 +97,7 @@
                 @if($module->slug === 'hotel')
                     @include('forms.hotel-form')
                 @elseif($module->slug === 'flight')
-                    @include('forms.flight-form')
+                    @include('forms.flight-form', ['flightFormDefaults' => true])
                 @elseif($module->slug === 'tours')
                     @include('forms.tours-form')
                 @elseif($module->slug === 'umrah')

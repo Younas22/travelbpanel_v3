@@ -23,5 +23,6 @@
     "date": "Datum",
     "multi_city": "Meerdere steden",
     "coming_soon": "Binnenkort",
-    "fare_types": "Tarieftypes"
+    "fare_types": "Tarieftypes",
+    "select_airport": "Kies luchthaven"
 }

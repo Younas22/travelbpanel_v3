@@ -23,5 +23,6 @@
     "date": "日期",
     "multi_city": "多城市",
     "coming_soon": "即将推出",
-    "fare_types": "票价类型"
+    "fare_types": "票价类型",
+    "select_airport": "选择机场"
 }

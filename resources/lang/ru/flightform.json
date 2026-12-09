@@ -23,5 +23,6 @@
     "date": "Дата",
     "multi_city": "Сложный маршрут",
     "coming_soon": "Скоро",
-    "fare_types": "Типы тарифов"
+    "fare_types": "Типы тарифов",
+    "select_airport": "Выберите аэропорт"
 }

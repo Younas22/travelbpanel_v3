@@ -23,5 +23,6 @@
     "date": "日付",
     "multi_city": "複数都市",
     "coming_soon": "近日公開",
-    "fare_types": "運賃タイプ"
+    "fare_types": "運賃タイプ",
+    "select_airport": "空港を選択"
 }

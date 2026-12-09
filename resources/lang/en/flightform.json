@@ -23,5 +23,6 @@
     "date": "Date",
     "multi_city": "Multi-city",
     "coming_soon": "Coming soon",
-    "fare_types": "Fare types"
+    "fare_types": "Fare types",
+    "select_airport": "Select airport"
 }

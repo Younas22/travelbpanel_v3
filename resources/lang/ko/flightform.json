@@ -23,5 +23,6 @@
     "date": "날짜",
     "multi_city": "다구간",
     "coming_soon": "곧 출시",
-    "fare_types": "운임 유형"
+    "fare_types": "운임 유형",
+    "select_airport": "공항 선택"
 }

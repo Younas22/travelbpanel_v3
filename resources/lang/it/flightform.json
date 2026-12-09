@@ -23,5 +23,6 @@
     "date": "Data",
     "multi_city": "Multi-città",
     "coming_soon": "Prossimamente",
-    "fare_types": "Tipi di tariffa"
+    "fare_types": "Tipi di tariffa",
+    "select_airport": "Seleziona aeroporto"
 }

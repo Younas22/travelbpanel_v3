@@ -23,5 +23,6 @@
     "date": "Datum",
     "multi_city": "Gabelflug",
     "coming_soon": "Demnächst",
-    "fare_types": "Tariftypen"
+    "fare_types": "Tariftypen",
+    "select_airport": "Flughafen wählen"
 }

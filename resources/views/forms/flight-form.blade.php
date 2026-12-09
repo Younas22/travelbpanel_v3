@@ -1,6 +1,24 @@
 {{-- Flight Search Form Component - FIXED VERSION --}}
 @php
     $flight_search = session('flight_search');
+    // Home page: From / To come from FLIGHT_DEFAULT_FROM / FLIGHT_DEFAULT_TO (.env),
+    // not the last search; an empty value leaves the field blank.
+    if (!empty($flightFormDefaults)) {
+        $ffCity = function ($code) {
+            $code = strtoupper(trim((string) $code));
+            if ($code === '') {
+                return [null, null];
+            }
+            $city = \Illuminate\Support\Facades\DB::table('flights_airports')->where('code', $code)->value('city');
+            return [$code, $city ?: $code];
+        };
+        [$ffFrom, $ffFromName] = $ffCity(config('app.flight_default_from'));
+        [$ffTo, $ffToName] = $ffCity(config('app.flight_default_to'));
+        $flight_search = array_merge((array) $flight_search, [
+            'origin' => $ffFrom, 'origin_name' => $ffFromName,
+            'destination' => $ffTo, 'destination_name' => $ffToName,
+        ]);
+    }
 @endphp
 
 
@@ -92,9 +110,9 @@
                         <div class="flex-1">
                             <label class="text-[10px] text-gray-500 block mb-0.5 font-medium uppercase tracking-wide">{{t('flightform.from')}}</label>
                             <div class="text-gray-900 font-semibold text-[13px] cursor-pointer" id="flightFromBtn">
-                                <span id="flightFromDisplay">{{ isset($flight_search['origin_name']) && $flight_search['origin_name'] ? $flight_search['origin_name'] . ' (' . $flight_search['origin'] . ')' : 'Dubai (DXB)' }}</span>
+                                <span id="flightFromDisplay">{{ isset($flight_search['origin_name']) && $flight_search['origin_name'] ? $flight_search['origin_name'] . ' (' . $flight_search['origin'] . ')' : (!empty($flightFormDefaults) ? t('flightform.select_airport') : 'Dubai (DXB)') }}</span>
                             </div>
-                            <input type="hidden" id="flightFromValue" value="{{ isset($flight_search['origin']) && $flight_search['origin'] ? $flight_search['origin'] : 'DXB' }}">
+                            <input type="hidden" id="flightFromValue" value="{{ isset($flight_search['origin']) && $flight_search['origin'] ? $flight_search['origin'] : (!empty($flightFormDefaults) ? '' : 'DXB') }}">
                         </div>
                     </div>
 
@@ -119,9 +137,9 @@
                         <div class="flex-1">
                             <label class="text-[10px] text-gray-500 block mb-0.5 font-medium uppercase tracking-wide">{{t('flightform.to')}}</label>
                             <div class="text-gray-900 font-semibold text-[13px] cursor-pointer" id="flightToBtn">
-                                <span id="flightToDisplay">{{ isset($flight_search['destination_name']) && $flight_search['destination_name'] ? $flight_search['destination_name'] . ' (' . $flight_search['destination'] . ')' : 'Lahore (LHE)' }}</span>
+                                <span id="flightToDisplay">{{ isset($flight_search['destination_name']) && $flight_search['destination_name'] ? $flight_search['destination_name'] . ' (' . $flight_search['destination'] . ')' : (!empty($flightFormDefaults) ? t('flightform.select_airport') : 'Lahore (LHE)') }}</span>
                             </div>
-                            <input type="hidden" id="flightToValue" value="{{ isset($flight_search['destination']) && $flight_search['destination'] ? $flight_search['destination'] : 'LHE' }}">
+                            <input type="hidden" id="flightToValue" value="{{ isset($flight_search['destination']) && $flight_search['destination'] ? $flight_search['destination'] : (!empty($flightFormDefaults) ? '' : 'LHE') }}">
                         </div>
                     </div>
 
