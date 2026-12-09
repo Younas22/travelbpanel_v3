@@ -1037,6 +1037,24 @@ private function toYmdFormat($date)
     return view('flight.invoice', compact('booking', 'canPay', 'walletIssue', 'walletShort'));
 }
 
+/**
+ * Printable e-ticket / itinerary (A4), branded with the booking agent's
+ * agency when an agent made the booking. Same access as the invoice
+ * (anyone with the booking reference). ?print=1 opens the print dialog.
+ */
+public function ticket($booking_ref)
+{
+    $booking = FlightBooking::with('agent')->where('booking_code_ref', $booking_ref)->first();
+
+    if (!$booking) {
+        return $this->show_error('invoice', [
+            'error_details' => 'Please provide a valid ticket URL.',
+        ]);
+    }
+
+    return view('flight.ticket', compact('booking'));
+}
+
 
     /**
      * Send invoice email to customer

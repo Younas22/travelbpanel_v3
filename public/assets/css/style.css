@@ -14177,6 +14177,7 @@ html:has(> body.view-invoice) {
     color: #000000;
     font-size: 13px;
     font-weight: 600;
+    text-decoration: none;
     cursor: pointer;
     transition: border-color 0.2s ease, background-color 0.2s ease;
 }
@@ -22603,3 +22604,86 @@ body.view-invoice,
 .fl-more { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--site-primary, #2563EB) 20%, #fff); border-radius: 12px; background: color-mix(in srgb, var(--site-primary, #2563EB) 5%, #fff); font-size: 13.5px; color: #0f172a; }
 .fl-more-spin { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--site-primary, #2563EB); color: #fff; font-size: 12px; animation: flSkelFly 1.6s ease-in-out infinite; }
 .fl-more.is-done .fl-more-spin { animation: none; }
+
+/* ===== Flight e-ticket / itinerary (flight/ticket) — A4, printable ===== */
+.view-ticket { background: #EEF2F7; color: #0F172A; margin: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+.tk-bar { max-width: 210mm; margin: 0 auto; padding: 16px 0; display: flex; justify-content: space-between; gap: 10px; }
+.tk-bar-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 8px; border: 1px solid #CBD5E1; background: #fff; color: #0F172A; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.tk-bar-btn.is-primary { background: #2563EB; border-color: #2563EB; color: #fff; }
+.tk-page { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 0 auto 32px; padding: 14mm 12mm 10mm; background: #fff; box-shadow: 0 4px 24px rgba(15, 23, 42, .08); font-size: 12px; line-height: 1.4; display: flex; flex-direction: column; }
+.tk-page * { box-sizing: border-box; }
+.tk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 12px; border-bottom: 2px solid #2563EB; }
+.tk-brand { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.tk-logo { max-width: 120px; max-height: 56px; object-fit: contain; }
+.tk-brand h1 { margin: 0 0 4px; font-size: 20px; font-weight: 800; color: #2563EB; text-transform: uppercase; letter-spacing: .01em; }
+.tk-brand p { margin: 0; color: #475569; font-size: 11.5px; }
+.tk-ref { text-align: end; flex-shrink: 0; }
+.tk-ref small { display: block; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #64748B; }
+.tk-ref > b { display: block; font-size: 24px; font-weight: 800; color: #2563EB; letter-spacing: .02em; line-height: 1.15; }
+.tk-ref span { font-size: 11px; color: #475569; }
+.tk-title { display: flex; align-items: center; gap: 10px; margin: 16px 0 8px; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #2563EB; }
+.tk-title::after { content: ""; flex: 1; height: 1px; background: #BFD3F9; }
+.tk-box { border: 1px solid #DBE4F0; border-radius: 6px; padding: 4px 12px 6px; }
+.tk-pax { width: 100%; border-collapse: collapse; }
+.tk-pax th { text-align: start; font-size: 10.5px; font-weight: 700; color: #334155; padding: 7px 4px; border-bottom: 1px solid #DBE4F0; }
+.tk-pax td { padding: 5px 4px; font-size: 12px; }
+.tk-pax .is-name { font-weight: 700; }
+.tk-pax .is-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.tk-pax .is-ref { font-weight: 700; color: #2563EB; }
+.tk-status { font-weight: 700; }
+.tk-status.is-confirmed { color: #15803D; }
+.tk-status.is-reserved, .tk-status.is-pending { color: #B45309; }
+.tk-status.is-cancelled { color: #B91C1C; }
+.tk-seg { border: 1px solid #DBE4F0; border-radius: 6px; padding: 0 12px 8px; margin-bottom: 8px; break-inside: avoid; page-break-inside: avoid; }
+.tk-seg-head { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid #E2E8F0; }
+.tk-seg-head > b { font-size: 13px; }
+.tk-seg-head span { font-size: 11px; font-weight: 700; color: #64748B; }
+.tk-seg-head span b { color: #2563EB; }
+.tk-seg-head .is-date { text-align: end; color: #2563EB; }
+.tk-seg-route { display: grid; grid-template-columns: 1fr 160px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px dashed #E2E8F0; }
+.tk-end small { display: block; font-size: 9.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #64748B; }
+.tk-end strong { display: block; font-size: 20px; font-weight: 800; line-height: 1.15; }
+.tk-end strong.is-dep { color: #2563EB; }
+.tk-end strong.is-arr { color: #0F172A; }
+.tk-end b { display: block; font-size: 16px; font-weight: 800; }
+.tk-end span { display: block; font-size: 11px; color: #64748B; }
+.tk-end.is-arr { text-align: end; }
+.tk-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tk-pill { padding: 2px 10px; border-radius: 999px; background: #EEF2F7; font-size: 11px; font-weight: 700; color: #334155; }
+.tk-line { position: relative; display: block; width: 100%; height: 1px; background: #2563EB; }
+.tk-line::after { content: "\f072"; font-family: "Font Awesome 6 Free"; font-weight: 900; font-style: normal; position: absolute; inset-inline-end: -2px; top: -7px; font-size: 11px; color: #2563EB; background: #fff; padding-inline-start: 2px; }
+[dir="rtl"] .tk-line::after { transform: scaleX(-1); }
+.tk-mid small { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748B; }
+.tk-seg-info { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 0; }
+.tk-seg-info dt { font-size: 9.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #64748B; }
+.tk-seg-info dd { margin: 0; font-size: 12px; font-weight: 700; }
+.tk-seg-info dd.is-blue { color: #2563EB; }
+.tk-layover { text-align: center; margin: -2px 0 8px; }
+.tk-layover span { display: inline-block; padding: 2px 12px; border: 1px solid #F59E0B; border-radius: 999px; background: #FFFBEB; color: #92400E; font-size: 10.5px; font-weight: 700; }
+.tk-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; break-inside: avoid; page-break-inside: avoid; }
+.tk-notes > div { border: 1px solid #DBE4F0; border-radius: 6px; padding: 8px 10px; }
+.tk-notes b { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #2563EB; margin-bottom: 2px; }
+.tk-notes p { margin: 0; font-size: 11px; color: #475569; }
+.tk-thanks { margin: 10px 0 0; padding: 9px 12px; border-radius: 6px; background: #2563EB; color: #fff; text-align: center; font-size: 13px; font-weight: 700; break-inside: avoid; }
+.tk-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid #DBE4F0; display: flex; justify-content: space-between; gap: 10px; font-size: 10.5px; color: #64748B; }
+.tk-foot b { color: #0F172A; }
+@media screen and (max-width: 860px) {
+    .tk-bar { padding: 12px; }
+    .tk-page { width: auto; min-height: 0; margin: 0 8px 20px; padding: 16px 12px; }
+    .tk-head, .tk-brand { flex-direction: column; }
+    .tk-ref { text-align: start; }
+    .tk-box { overflow-x: auto; }
+    .tk-pax { min-width: 520px; }
+    .tk-seg-head { grid-template-columns: 1fr; gap: 2px; }
+    .tk-seg-head .is-date { text-align: start; }
+    .tk-seg-route { grid-template-columns: 1fr 90px 1fr; }
+    .tk-end strong { font-size: 17px; }
+    .tk-end b { font-size: 13px; }
+    .tk-seg-info, .tk-notes { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+    @page { size: A4; margin: 0; }
+    .view-ticket { background: #fff; }
+    .tk-bar { display: none; }
+    .tk-page { width: 210mm; min-height: 297mm; margin: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

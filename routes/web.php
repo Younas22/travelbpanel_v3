@@ -162,6 +162,7 @@ Route::get('/flights/{origin}/{destination}/{trip}/{flight_type}/{departure_date
 Route::post('/flight_booking', [FlightsController::class, 'flight_booking'])->name('flight_booking');
 Route::post('/flights/booking', [FlightsController::class, 'booking'])->name('flights.booking');
 Route::get('/flight/invoice/{booking_ref}',  [FlightsController::class, 'invoice'])->name('flight.invoice');
+Route::get('/flight/ticket/{booking_ref}',   [FlightsController::class, 'ticket'])->name('flight.ticket');
 Route::get('/flight/reserve/{booking_ref}', [FlightsController::class, 'reserve'])->name('flight.reserve');
 Route::post('/flight/reservation/cancel/{booking_ref}', [FlightsController::class, 'cancelReservation'])->name('flight.reservation.cancel');
 Route::post('/flight/reservation/wallet-issue/{booking_ref}', [FlightsController::class, 'walletIssueTicket'])->name('flight.reservation.wallet_issue');
