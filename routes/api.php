@@ -8,7 +8,6 @@ use App\Http\Controllers\API\Hotels\HotelbedsController;
 use App\Http\Controllers\API\Hotels\AgodaController;
 use App\Http\Controllers\API\Hotels\WebbedsController;
 use App\Http\Controllers\API\Flights\SabreController;
-use App\Http\Controllers\API\Flights\AmadeusSelfController;
 use App\Http\Controllers\API\Flights\AmadeusQuickConnectController;
 use App\Http\Controllers\API\Flights\DuffelController;
 
@@ -47,19 +46,6 @@ Route::controller(AmadeusEnterpriseController::class)->group(function(){
 //Route::controller(AmadeusEnterpriseController::class)->group(function(){
 //    Route::post('amadeus_enterprise/get_fare_calendar', 'get_fare_calendar');
 //});
-
-/*
-|--------------------------------------------------------------------------
-| Amadeus Self API ROUTES
-|--------------------------------------------------------------------------
-| These routes handle integration with the Amadeus Enterprise API.
-|
-*/
-
-Route::controller(AmadeusSelfController::class)->group(function(){
-    Route::post('amadeus_self/flight_search', 'flight_search');
-});
-
 
 /*
 |--------------------------------------------------------------------------

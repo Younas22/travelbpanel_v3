@@ -1,10 +1,12 @@
 <?php
 namespace App\Http\Controllers\API\Flights;
 
+use App\Http\Controllers\API\BaseController;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 
@@ -19,9 +21,8 @@ use Illuminate\Support\Facades\Validator;
  * env = dev (test.travel.api.amadeus.com) | pro (travel.api.amadeus.com).
  * Optional: office_id (queuing office), usap or company_code (for the Ama-Client-Ref header), client_ref.
  *
- * Search results reuse the AmadeusSelfController formatting (same Flight Offers format).
  */
-class AmadeusQuickConnectController extends AmadeusSelfController
+class AmadeusQuickConnectController extends BaseController
 {
     protected const SUPPLIER = 'amadeus_quick_connect';
 
@@ -943,5 +944,39 @@ class AmadeusQuickConnectController extends AmadeusSelfController
             'errors'     => $result['body']['errors'] ?? $result['body'],
             'client_ref' => $result['client_ref'],
         ]);
+    }
+
+    /** Price + commission %, then minus discount %. */
+    protected function commission($price, $commission, $discount)
+    {
+        $priceWithCommission = $price + $price * ($commission / 100);
+        return $priceWithCommission - $priceWithCommission * ($discount / 100);
+    }
+
+    protected function airline_info(string $carrierCode): array
+    {
+        $airline = DB::table('flights_airlines')->where('code', $carrierCode)->first();
+        return ['name' => $airline->name ?? '', 'code' => $carrierCode];
+    }
+
+    protected function airport_details(string $airportCode): array
+    {
+        $airport = DB::table('flights_airports')->where('code', $airportCode)->first();
+        return ['airport' => $airport->airport ?? $airportCode, 'city' => $airport->city ?? '', 'country' => $airport->country ?? ''];
+    }
+
+    /** Total of the segments' ISO 8601 durations (up to the last 5), "HHh:MMm". */
+    protected function total_duration(array $segments): string
+    {
+        try {
+            $total = new \DateTime('@0');
+            $count = count($segments);
+            for ($i = 1; $i <= min($count, 5); $i++) {
+                $total->add(new \DateInterval($segments[$count - $i]['duration']));
+            }
+            return $total->format('H\h:i\m');
+        } catch (\Exception $e) {
+            return '00:00';
+        }
     }
 }
