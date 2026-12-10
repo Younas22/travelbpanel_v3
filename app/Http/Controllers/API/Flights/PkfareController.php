@@ -446,6 +446,7 @@ class PkfareController extends BaseController
             $money = fn ($v) => number_format($v, 2, '.', '');
             $bag = $sol['baggageMap']['ADT'][0] ?? [];
             $route = [];
+            $segNo = 0; // PKFARE miniRuleMap counts segments 1, 2, … across the whole solution
             foreach ($legs as [$legFlight, $segs]) {
             $minutes = (int) ($legFlight['journeyTime'] ?? 0);
             $out = [];
@@ -507,6 +508,7 @@ class PkfareController extends BaseController
                     ],
                     'redirect_url'   => '',
                     'refundable'     => '',
+                    'fare_rules'     => self::fareRules($sol, ++$segNo),
                     'supplier'       => 'pkfare',
                     'type'           => $input['type'] ?? 'oneway',
                 ];
@@ -517,6 +519,39 @@ class PkfareController extends BaseController
         }
 
         return $results;
+    }
+
+    /**
+     * Fare rules (refund / change) of a segment from the solution's miniRuleMap (adult), as the
+     * API sends them: [label, status, fee]. Empty when PKFARE sends none.
+     */
+    private static function fareRules(array $sol, int $segmentNo): array
+    {
+        $groups = $sol['miniRuleMap']['ADT'] ?? [];
+        $group = collect($groups)->first(fn ($g) => in_array($segmentNo, (array) ($g['segmentIndex'] ?? []))) ?? ($groups[0] ?? null);
+        $types = [0 => 'Refund', 1 => 'No-show refund', 2 => 'Change', 3 => 'No-show change'];
+        $when = [0 => 'before departure', 1 => 'after departure', 2 => ''];
+        $permit = [0 => 'Not allowed', 1 => 'Allowed', 2 => 'Depends on airline'];
+        $rules = [];
+        foreach ($group['miniRules'] ?? [] as $r) {
+            $label = trim(($types[$r['penaltyType'] ?? -1] ?? 'Rule') . ' ' . ($when[$r['when'] ?? 2] ?? ''));
+            $fee = null;
+            $details = [];
+            $units = ['D' => 'days', 'H' => 'hours', 'M' => 'minutes'];
+            $at = fn ($v, $u) => $v === null ? '' : abs((int) $v) . ' ' . ($units[$u] ?? $u) . ((int) $v < 0 ? ' before departure' : ((int) $v > 0 ? ' after departure' : ' (departure)'));
+            foreach ($r['conditions'] ?? [] as $c) {
+                $cFee = null;
+                if (($c['feeValue'] ?? null) !== null && $c['feeValue'] !== '') {
+                    $cFee = ($c['feeType'] ?? '') === 'percent' ? $c['feeValue'] . '% of the fare' : trim(($c['currency'] ?? $sol['currency'] ?? '') . ' ' . $c['feeValue']);
+                    $fee ??= $cFee;
+                }
+                // each time window as PKFARE sends it (negative = before departure)
+                $details[] = trim('From ' . $at($c['timeFrom'] ?? null, $c['timeFromUnit'] ?? 'D') . ' to ' . $at($c['timeTo'] ?? null, $c['timeToUnit'] ?? 'D')
+                    . ': ' . ($permit[$c['isPermitted'] ?? -1] ?? '-') . ($cFee ? ', fee ' . $cFee : ''));
+            }
+            $rules[] = ['label' => $label, 'status' => $permit[$r['isPermitted'] ?? -1] ?? '', 'fee' => $fee, 'note' => $r['remark'] ?? '', 'details' => $details];
+        }
+        return $rules;
     }
 
     /** Airline names by IATA code, from the local airlines list. */

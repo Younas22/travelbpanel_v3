@@ -321,6 +321,7 @@ class AmadeusQuickConnectController extends AmadeusSelfController
                         'booking_data'  => $offer,
                         'redirect_url'  => '',
                         'refundable'    => $refundable,
+                        'fare_rules'    => $this->fareRules($offer, $fare),
                         'supplier'      => self::SUPPLIER,
                         'type'          => $input['type'],
                     ];
@@ -345,6 +346,38 @@ class AmadeusQuickConnectController extends AmadeusSelfController
         }
 
         return $prices;
+    }
+
+    /**
+     * Fare rules of a segment as the API sends them: mini rules (fareRules) when present,
+     * otherwise the fare's refund / change amenities. [label, status, fee].
+     */
+    protected function fareRules(array $offer, array $fare): array
+    {
+        $rules = [];
+        $names = ['REFUND' => 'Refund', 'EXCHANGE' => 'Change', 'REVALIDATION' => 'Revalidation'];
+        foreach ($offer['fareRules']['rules'] ?? [] as $r) {
+            $rules[] = [
+                'label'  => $names[$r['category'] ?? ''] ?? ucfirst(strtolower($r['category'] ?? 'Rule')),
+                'status' => !empty($r['notApplicable']) ? 'Not allowed' : 'Allowed',
+                'fee'    => isset($r['maxPenaltyAmount']) ? trim(($offer['price']['currency'] ?? '') . ' ' . $r['maxPenaltyAmount']) : null,
+                'note'   => '',
+            ];
+        }
+        if ($rules) {
+            return $rules;
+        }
+        foreach ($fare['amenities'] ?? [] as $a) {
+            $d = strtoupper($a['description'] ?? '');
+            if (!str_contains($d, 'REFUND') && !str_contains($d, 'CHANGE')) continue;
+            $rules[] = [
+                'label'  => str_contains($d, 'REFUND') ? 'Refund' : 'Change',
+                'status' => !empty($a['isChargeable']) ? 'Allowed with fee' : 'Allowed',
+                'fee'    => null,
+                'note'   => ucfirst(strtolower($a['description'])),
+            ];
+        }
+        return $rules;
     }
 
     /** "refundable" | "non_refundable" | "" (unknown) from the mini rules / branded fare amenities, when present. */

@@ -279,6 +279,74 @@ class FlightsController extends Controller
      * Date-price calendar on the results page: lowest price for one departure date
      * (same route, cabin and travellers; a round trip keeps its length). Live, nothing stored.
      */
+    /**
+     * Full fare rules of an AQC offer (popup "Fare rules"): live pricing call with
+     * include=detailed-fare-rules. The text is shown as the airline sends it; nothing is stored.
+     */
+    public function fareRulesFull(Request $request)
+    {
+        try {
+            $offer = json_decode(decrypt((string) $request->input('booking_data')), true);
+        } catch (\Throwable $e) {
+            $offer = null;
+        }
+        $partner = TravelPartner::where('status', 'active')->where('supplier_type', 'flight')->get()
+            ->first(fn ($p) => $p->apiSlug() === 'amadeus_quick_connect');
+        if (!is_array($offer) || !$partner) {
+            return response()->view('flight.fare-rules-full', ['error' => 'Full fare rules are not available for this flight.'])->header('Cache-Control', 'no-store');
+        }
+        try {
+            $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(60)
+                ->post(url('/') . '/api/' . $partner->apiSlug() . '/flight_price', $this->supplierCredentials($partner) + [
+                    'flight_offers' => [$offer], 'include' => ['detailed-fare-rules'],
+                ])->json() ?? [];
+        } catch (\Throwable $e) {
+            $rep = [];
+        }
+        $priced = $rep['data']['data']['flightOffers'][0] ?? $offer;
+        $rules = $rep['data']['included']['detailed-fare-rules'] ?? [];
+        if (empty($rep['success']) && !$rules) {
+            return response()->view('flight.fare-rules-full', ['error' => 'The airline did not return the fare rules for this flight. Please try again.'])->header('Cache-Control', 'no-store');
+        }
+        // segments in itinerary order (the detailed rules are keyed 1, 2, … by position)
+        $segs = [];
+        foreach ($priced['itineraries'] ?? [] as $it) {
+            foreach ($it['segments'] ?? [] as $sg) $segs[] = $sg;
+        }
+        // fare details per segment id: from the priced offer, amenities from the search offer (as the API sent them)
+        $fareOf = collect($priced['travelerPricings'][0]['fareDetailsBySegment'] ?? [])->keyBy('segmentId');
+        $searchFare = collect($offer['travelerPricings'][0]['fareDetailsBySegment'] ?? []);
+        $fareType = implode(' / ', (array) ($priced['pricingOptions']['fareType'] ?? $offer['pricingOptions']['fareType'] ?? []));
+
+        // one tab per fare component (same fare basis + same rule text → one tab)
+        $blocks = [];
+        foreach ($segs as $i => $sg) {
+            $fd = $fareOf[$sg['id'] ?? ''] ?? [];
+            $rule = $rules[(string) ($i + 1)] ?? $rules[(string) ($sg['id'] ?? '')] ?? null;
+            $basis = $rule['fareBasis'] ?? $fd['fareBasis'] ?? null;
+            $key = md5(json_encode([$basis, $rule['fareNotes'] ?? null]));
+            if (!isset($blocks[$key])) {
+                $amen = $searchFare->firstWhere('fareBasis', $basis)['amenities'] ?? $searchFare[$i]['amenities'] ?? [];
+                $blocks[$key] = [
+                    'carrier'    => $sg['carrierCode'] ?? ($priced['validatingAirlineCodes'][0] ?? ''),
+                    'fare_type'  => $fareType,
+                    'cabin'      => $fd['cabin'] ?? null,
+                    'brand'      => $fd['brandedFare'] ?? null,
+                    'fare_basis' => $basis,
+                    'name'       => $rule['name'] ?? null,
+                    'from'       => $sg['departure']['iataCode'] ?? '',
+                    'to'         => $sg['arrival']['iataCode'] ?? '',
+                    'flights'    => [],
+                    'amenities'  => collect($amen)->filter(fn ($a) => preg_match('/REFUND|CHANGE|EXCHANGE|CANCEL/i', $a['description'] ?? ''))->values()->all(),
+                    'sections'   => $rule['fareNotes']['descriptions'] ?? [],
+                ];
+            }
+            $blocks[$key]['to'] = $sg['arrival']['iataCode'] ?? $blocks[$key]['to'];
+            $blocks[$key]['flights'][] = ($sg['departure']['iataCode'] ?? '') . '-' . ($sg['arrival']['iataCode'] ?? '') . ' ' . ($sg['carrierCode'] ?? '') . ($sg['number'] ?? '');
+        }
+        return response()->view('flight.fare-rules-full', ['blocks' => array_values($blocks)])->header('Cache-Control', 'no-store');
+    }
+
     public function datePrice(Request $request)
     {
         $v = $request->validate([

@@ -457,9 +457,23 @@ class DuffelController extends BaseController
             ],
             'redirect_url'    => '',
             'refundable'      => '',
+            'fare_rules'      => $this->fareRules($offer),
             'supplier'        => 'duffel',
             'type'            => $input['type'],
         ];
+    }
+
+    /** Offer conditions (refund / change before departure) as the API sends them: [label, status, fee]. */
+    protected function fareRules(array $offer): array
+    {
+        $rules = [];
+        foreach (['refund_before_departure' => 'Refund before departure', 'change_before_departure' => 'Change before departure'] as $key => $label) {
+            $c = $offer['conditions'][$key] ?? null;
+            if (!is_array($c)) continue;
+            $fee = isset($c['penalty_amount']) && $c['penalty_amount'] !== null ? trim(($c['penalty_currency'] ?? '') . ' ' . $c['penalty_amount']) : null;
+            $rules[] = ['label' => $label, 'status' => !empty($c['allowed']) ? 'Allowed' : 'Not allowed', 'fee' => $fee, 'note' => ''];
+        }
+        return $rules;
     }
 
     /**

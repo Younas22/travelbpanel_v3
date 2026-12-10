@@ -19,7 +19,7 @@ class KeepSessionCookie
     {
         $response = $next($request);
 
-        if ($request->boolean('_load') || $request->routeIs('flights.date-price')) {
+        if ($request->boolean('_load') || $request->routeIs('flights.date-price', 'flights.fare-rules')) {
             $response->headers->removeCookie(config('session.cookie'), config('session.path', '/'), config('session.domain'));
         }
 

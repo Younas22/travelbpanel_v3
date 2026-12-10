@@ -163,7 +163,7 @@
         </div>
 
         @php
-            // Date-price calendar: the searched date + the next 19 days; prices load per date (FlightsController::datePrice)
+            // Date-price calendar: 11 days, 5 before and 5 after the searched date; past days are left out and the strip runs on (e.g. today + the next 10 days); prices load per date (FlightsController::datePrice)
             $dcRoute = request()->route();
             $dcParams = $dcRoute ? $dcRoute->parameters() : [];
             $dcIsRound = ($dcParams['trip'] ?? '') === 'round';
@@ -172,11 +172,13 @@
             $dcDays = [];
             if ($dcStart && $dcRoute && $dcRoute->getName() === 'search') {
                 $dcTripLen = $dcReturn ? $dcStart->diffInDays($dcReturn) : 0;
-                for ($d = 0; $d < 20; $d++) {
-                    $day = $dcStart->copy()->addDays($d);
+                $dcToday = \Carbon\Carbon::today();
+                $dcFirst = $dcStart->copy()->subDays(5)->max($dcToday); // never before today
+                for ($d = 0; $d <= 10; $d++) {
+                    $day = $dcFirst->copy()->addDays($d);
                     $ret = $dcReturn ? $day->copy()->addDays($dcTripLen) : null;
                     $p = array_merge($dcParams, ['departure_date' => $day->format('d-m-Y')], $ret ? ['return_date' => $ret->format('d-m-Y')] : []);
-                    $dcDays[] = ['date' => $day, 'ret' => $ret, 'url' => route('search', $p), 'current' => $d === 0];
+                    $dcDays[] = ['date' => $day, 'ret' => $ret, 'url' => route('search', $p), 'current' => $day->equalTo($dcStart)];
                 }
                 // traveller counts: a one-way URL has no return date, so its segments shift left
                 $dcPax = $dcIsRound
@@ -444,7 +446,25 @@
                                         <span><i class="fas fa-suitcase"></i> {{ t('flightlist.cabin_bag') }}: {{ $cabinBag }}</span>
                                     @endif
                                     <span><i class="fas fa-suitcase-rolling"></i> {{ t('flightlist.checked_bag') }}: {{ $baggageLabel($first['baggage'] ?? null) }}</span>
-                                    <button type="button" class="fl-details-btn" data-fl-open="{{ $modalId }}"><i class="fas fa-circle-info"></i> Details</button>
+                                    @php
+                                        // fare rules of every segment, as the supplier API sent them (same rules shown once)
+                                        $frBlocks = [];
+                                        foreach ($legs as $frLegIndex => $frLeg) {
+                                            foreach ($frLeg as $frSeg) {
+                                                if (empty($frSeg['fare_rules'])) continue;
+                                                $frKey = md5(json_encode($frSeg['fare_rules']));
+                                                $frBlocks[$frKey]['rules'] = $frSeg['fare_rules'];
+                                                $frBlocks[$frKey]['segments'][] = $frSeg['departure']['airport'] . ' → ' . $frSeg['arrival']['airport'] . ' (' . $frSeg['flight_number'] . ')';
+                                            }
+                                        }
+                                        $frFull = ($first['supplier'] ?? '') === 'amadeus_quick_connect'; // full airline text loaded live on open
+                                    @endphp
+                                    <div class="fl-card-actions">
+                                        <button type="button" class="fl-details-btn" data-fl-open="{{ $modalId }}"><i class="fas fa-circle-info"></i> Details</button>
+                                        @if($frBlocks || $frFull)
+                                            <button type="button" class="fl-details-btn" data-fl-open="{{ $modalId }}r"><i class="fas fa-file-contract"></i> Fare rules</button>
+                                        @endif
+                                    </div>
                                 </div>
                             </div>
 
@@ -470,6 +490,40 @@
                                     <button type="submit" class="fl-book-btn">{{ t('flightlist.book') }} <i class="fas fa-arrow-right"></i></button>
                                 </form>
                             </div>
+
+                            @if($frBlocks || $frFull)
+                                <!-- Fare rules modal: refund / change policy from the API response -->
+                                <div class="fl-modal" id="{{ $modalId }}r" hidden>
+                                    <div class="fl-modal-panel fl-rules-panel" role="dialog" aria-modal="true" aria-label="Fare rules">
+                                        <button type="button" class="fl-modal-close" data-fl-close aria-label="Close"><i class="fas fa-xmark"></i></button>
+                                        <div class="fl-modal-head"><span><i class="fas fa-file-contract"></i> Fare rules</span><b>{{ $legs[0][0]['departure']['airport'] }} <i class="fas fa-arrow-right"></i> {{ end($legs[0])['arrival']['airport'] }}</b></div>
+                                        @foreach($frFull ? [] : $frBlocks as $frBlock)
+                                            <div class="fl-rules-block">
+                                                <small class="fl-rules-segs"><i class="fas fa-plane"></i> {{ implode(' · ', $frBlock['segments']) }}</small>
+                                                @foreach($frBlock['rules'] as $rule)
+                                                    @php $ruleOk = str_starts_with((string) ($rule['status'] ?? ''), 'Allowed'); $ruleNo = ($rule['status'] ?? '') === 'Not allowed'; @endphp
+                                                    <div class="fl-rules-item">
+                                                        <div class="fl-rules-row">
+                                                            <b>{{ $rule['label'] }}</b>
+                                                            <span class="fl-rule {{ $ruleOk ? 'is-ok' : ($ruleNo ? 'is-no' : 'is-info') }}"><i class="fas {{ $ruleOk ? 'fa-circle-check' : ($ruleNo ? 'fa-circle-xmark' : 'fa-circle-info') }}"></i> {{ $rule['status'] }}@if(!empty($rule['fee'])) · Fee {{ $rule['fee'] }}@endif</span>
+                                                        </div>
+                                                        @if(!empty($rule['note']))<p class="fl-rules-note">{{ $rule['note'] }}</p>@endif
+                                                        @if(!empty($rule['details']))
+                                                            <ul class="fl-rules-details">@foreach($rule['details'] as $line)<li>{{ $line }}</li>@endforeach</ul>
+                                                        @endif
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        @endforeach
+                                        @if($frFull)
+                                            <div class="fl-rules-full" data-fl-rules-url="{{ route('flights.fare-rules') }}" data-bd="{{ encrypt(json_encode($first['booking_data'])) }}">
+                                                <div class="fl-rules-full-body"><div class="fr-skel" aria-label="Loading the airline's fare rules"><span></span><span></span><span></span><span></span><span></span></div><p class="fl-rules-full-msg"><i class="fas fa-spinner fa-spin"></i> Loading the airline's fare rules…</p></div>
+                                            </div>
+                                        @endif
+                                        <p class="fl-rules-foot"><i class="fas fa-circle-info"></i> As provided by the airline / supplier. Fees are per passenger and may change at the time of the request.</p>
+                                    </div>
+                                </div>
+                            @endif
 
                             <!-- Details modal -->
                             <div class="fl-modal" id="{{ $modalId }}" hidden>
@@ -905,6 +959,9 @@
     var track = cal.querySelector('.fl-datecal-track');
     cal.querySelector('.is-prev').addEventListener('click', function () { track.scrollBy({ left: -track.clientWidth * 0.8, behavior: 'smooth' }); });
     cal.querySelector('.is-next').addEventListener('click', function () { track.scrollBy({ left: track.clientWidth * 0.8, behavior: 'smooth' }); });
+    // the searched date in the middle of the strip
+    var cur = track.querySelector('.fl-datecal-day.is-current');
+    if (cur) track.scrollLeft = cur.offsetLeft - track.offsetLeft - (track.clientWidth - cur.offsetWidth) / 2;
 
     var queue = Array.prototype.slice.call(cal.querySelectorAll('.fl-datecal-day:not(.is-current) .fl-datecal-price.is-loading'));
     function next() {
@@ -932,6 +989,37 @@
 
 
 <script>
+// "Fare rules" popup: AQC full fare rules are loaded live from the API when the popup opens
+document.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-fl-open]');
+    if (!btn) return;
+    setTimeout(function () {
+        const box = document.getElementById(btn.dataset.flOpen)?.querySelector('.fl-rules-full:not([data-state])');
+        if (!box) return;
+        box.dataset.state = 'loading';
+        const body = box.querySelector('.fl-rules-full-body');
+        const fd = new FormData();
+        fd.append('booking_data', box.dataset.bd);
+        fd.append('_token', document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="_token"]')?.value || '');
+        fetch(box.dataset.flRulesUrl, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(r => r.ok ? r.text() : Promise.reject())
+            .then(html => { body.innerHTML = html; box.dataset.state = 'done'; })
+            .catch(() => { body.innerHTML = '<p class="fl-rules-full-msg"><i class="fas fa-circle-exclamation"></i> Could not load the fare rules. Please close and open again.</p>'; box.removeAttribute('data-state'); });
+    }, 0);
+});
+
+// Fare rules popup (AQC): fare component tabs + Expand all / Collapse all
+document.addEventListener('click', function (e) {
+    const tab = e.target.closest('[data-fr-tab]');
+    if (tab) {
+        const box = tab.closest('.fl-rules-full');
+        box.querySelectorAll('[data-fr-tab]').forEach(t => { const on = t === tab; t.classList.toggle('is-active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); document.getElementById(t.dataset.frTab).hidden = !on; });
+        return;
+    }
+    const all = e.target.closest('[data-fr-all]');
+    if (all) all.closest('.fr-pane').querySelectorAll('details.fr-sec').forEach(d => { d.open = all.dataset.frAll === 'open'; });
+});
+
 // Live search per supplier (#flMore): each supplier's flights are added to the list as it answers
 (function () {
     var bar = document.getElementById('flMore');
