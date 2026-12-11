@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasColumn('pages', 'lang') || Schema::hasColumn('pages', 'en_content')) {
+            return; // already added, or pages already restructured for multilang
+        }
+
         Schema::table('pages', function (Blueprint $table) {
             $table->string('lang', 5)->default('en')->after('slug');
             $table->index('lang');

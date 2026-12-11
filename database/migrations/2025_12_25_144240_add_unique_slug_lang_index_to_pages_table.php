@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (!Schema::hasColumn('pages', 'lang')) {
+            return; // pages already restructured for multilang (no lang column)
+        }
+
         Schema::table('pages', function (Blueprint $table) {
             // First, drop the old unique constraint on slug column
             $table->dropUnique('pages_slug_unique');

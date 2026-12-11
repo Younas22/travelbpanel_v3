@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,7 +12,9 @@ return new class extends Migration
      */
     public function up(): void
     {
-        DB::table('languages')->insert([
+        $existing = DB::table('languages')->whereIn('code', ['ru', 'tr'])->pluck('code')->all();
+
+        $rows = array_filter([
             [
                 'code' => 'ru',
                 'name' => 'Russian',
@@ -30,7 +33,11 @@ return new class extends Migration
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
-        ]);
+        ], fn ($row) => !in_array($row['code'], $existing, true));
+
+        if ($rows) {
+            DB::table('languages')->insert(array_values($rows));
+        }
     }
 
     /**

@@ -23,6 +23,12 @@ return new class extends Migration
 
     public function up(): void
     {
+        // Runs before 2026_07_23_131050_create_theme_settings_table on a fresh
+        // database; the widening is then applied by 2026_12_11_000001_sync_hand_made_schema_changes.
+        if (!\Illuminate\Support\Facades\Schema::hasTable('theme_settings')) {
+            return;
+        }
+
         foreach ($this->colorColumns as $column) {
             DB::statement("ALTER TABLE `theme_settings` MODIFY `{$column}` VARCHAR(40) NOT NULL");
         }

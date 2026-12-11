@@ -14,6 +14,10 @@ return new class extends Migration
         $tables = ['hotels_booking', 'flights_booking', 'visa_requests', 'tours_booking', 'umrah_bookings'];
 
         foreach ($tables as $tbl) {
+            if (Schema::hasColumn($tbl, 'user_id')) {
+                continue; // already added
+            }
+
             Schema::table($tbl, function (Blueprint $table) {
                 $table->unsignedBigInteger('user_id')->nullable()->after('agent_id');
                 $table->foreign('user_id')->references('id')->on('users')->onDelete('set null');

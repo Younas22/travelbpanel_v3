@@ -37,6 +37,14 @@ return new class extends Migration
         DB::statement('SET SESSION sql_mode = ""');
 
         foreach ($this->tables as $table) {
+            $rule = DB::selectOne(
+                'SELECT DELETE_RULE AS r FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ?',
+                [$table, "{$table}_agent_id_foreign"]
+            )?->r;
+            if ($rule === 'SET NULL') {
+                continue; // already set null
+            }
+
             Schema::table($table, function (Blueprint $blueprint) use ($table) {
                 $blueprint->dropForeign("{$table}_agent_id_foreign");
                 $blueprint->foreign('agent_id')->references('id')->on('users')->onDelete('set null');

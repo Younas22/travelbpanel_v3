@@ -12,6 +12,11 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Already restructured: nothing to do
+        if (Schema::hasColumn('pages', 'en_content') && !Schema::hasColumn('pages', 'lang')) {
+            return;
+        }
+
         // Check if columns already exist, if not add them
         if (!Schema::hasColumn('pages', 'en_content')) {
             Schema::table('pages', function (Blueprint $table) {
@@ -76,6 +81,15 @@ return new class extends Migration
             try {
                 Schema::table('pages', function (Blueprint $table) {
                     $table->dropIndex(['lang']);
+                });
+            } catch (\Exception $e) {
+                // Index may not exist, continue
+            }
+
+            // The slug+lang unique index (2025_12_25_144240) blocks dropping lang
+            try {
+                Schema::table('pages', function (Blueprint $table) {
+                    $table->dropUnique('pages_slug_lang_unique');
                 });
             } catch (\Exception $e) {
                 // Index may not exist, continue

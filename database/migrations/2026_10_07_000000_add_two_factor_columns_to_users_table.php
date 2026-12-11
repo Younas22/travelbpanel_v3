@@ -15,6 +15,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasColumn('users', 'two_factor_secret')) {
+            return;
+        }
+
         Schema::table('users', function (Blueprint $table) {
             $table->string('two_factor_secret', 64)->nullable()->after('remember_token');
             $table->timestamp('two_factor_confirmed_at')->nullable()->after('two_factor_secret');
