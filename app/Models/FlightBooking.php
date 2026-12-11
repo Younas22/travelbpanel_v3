@@ -433,6 +433,18 @@ class FlightBooking extends Model
             && $this->booking_status_flag !== 'cancelled';
     }
 
+    /**
+     * Can the e-ticket be viewed / printed? AQC: only once the ticket is issued
+     * (ticket numbers from the API or added by the admin). Other suppliers: always.
+     */
+    public function ticketAvailable(): bool
+    {
+        if (!self::supportsReserve($this->booking_supplier_name)) {
+            return true;
+        }
+        return !empty($this->booking_ticket_numbers) || !empty($this->booking_ticketed_at);
+    }
+
     public function isReserved(): bool
     {
         return self::supportsReserve($this->booking_supplier_name)

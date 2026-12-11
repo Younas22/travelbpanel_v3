@@ -382,7 +382,8 @@
                                     </span>
                                     <div>
                                         <b>{{ $first['airline_name'] ?? $first['carrier']['operating'] }}</b>
-                                        <small>{{ $first['carrier']['operating'] }} {{ $first['flight_number'] ?? '' }}</small>
+                                        @php $fnCode = (string) ($first['carrier']['operating'] ?? ''); $fnNo = trim((string) ($first['flight_number'] ?? '')); @endphp
+                                        <small>{{ $fnNo !== '' && $fnCode !== '' && str_starts_with($fnNo, $fnCode) ? $fnNo : trim($fnCode . ' ' . $fnNo) }}</small>
                                     </div>
                                     <span class="fl-stops-badge {{ $outStops == 0 ? 'is-direct' : '' }}">{{ $stopsLabel($outStops) }}</span>
 

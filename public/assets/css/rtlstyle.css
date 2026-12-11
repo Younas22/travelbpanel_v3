@@ -23005,3 +23005,17 @@ body.view-invoice,
     .fr-sec-body { max-height: 300px; padding: 10px 12px 12px; }
     .fr-lines li, .fr-meta { font-size: 12.5px; }
 }
+
+/* Flight / hotel checkout: every native select (country, date of birth, passport dates, gender) gets the same chevron */
+.hb-checkout select.fb-input { -webkit-appearance: none; -moz-appearance: none; appearance: none; padding-left: 38px; padding-right: 14px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: left 14px center; background-size: 12px; cursor: pointer; text-overflow: ellipsis; }
+.hb-checkout select.fb-input::-ms-expand { display: none; }
+.hb-checkout select.fb-input:hover { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.hb-checkout select.fb-input:focus { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%232563EB' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.hb-checkout select.fb-input:disabled { cursor: not-allowed; opacity: .7; }
+/* day / month / year: narrow selects → tighter chevron */
+.hb-checkout .fb-date select.fb-input { padding-left: 28px; padding-right: 10px; background-position: left 10px center; background-size: 11px; }
+.hb-checkout .hb-input-wrap select.fb-input { padding-right: 40px; }
+/* checkout select2 fields (nationality / country): same chevron as the native selects */
+.hb-checkout .select2-container--default .select2-selection--single .select2-selection__arrow { top: 0; left: 14px; right: auto; width: 12px; height: 100%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center / 12px; transition: transform .15s ease; }
+.hb-checkout .select2-container--default .select2-selection--single .select2-selection__arrow b { display: none; }
+.hb-checkout .select2-container--open .select2-selection--single .select2-selection__arrow { transform: rotate(180deg); }

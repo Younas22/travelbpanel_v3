@@ -135,10 +135,10 @@
     <div class="inv-bar-inner">
         <a href="{{ url('/') }}" class="inv-bar-logo"><img src="{{ $logo }}" alt="{{ $businessName }}"></a>
         <div class="inv-bar-actions">
-            @unless($isCancelled)
+            @if(!$isCancelled && $booking->ticketAvailable())
                 <a href="{{ route('flight.ticket', $booking->booking_code_ref) }}" target="_blank" rel="noopener" class="inv-btn"><i class="fas fa-ticket"></i> <span>{{ t('flightticket.view_ticket') }}</span></a>
                 <a href="{{ route('flight.ticket', $booking->booking_code_ref) }}?print=1" target="_blank" rel="noopener" class="inv-btn"><i class="fas fa-print"></i> <span>{{ t('flightticket.print_ticket') }}</span></a>
-            @endunless
+            @endif
             <button type="button" class="inv-btn" id="invPrint"><i class="fas fa-print"></i> <span>{{ t('flightinvoice.print') }}</span></button>
             <button type="button" class="inv-btn" id="invPdf"><i class="fas fa-download"></i> <span>{{ t('flightinvoice.downloadPdf') }}</span></button>
             <button type="button" class="inv-btn is-primary" id="invEmail" data-url="{{ route('flight.send-invoice-email', $booking->booking_code_ref) }}"><i class="fas fa-envelope"></i> <span>{{ t('flightinvoice.sendEmail') }}</span></button>

@@ -342,8 +342,25 @@ class FlightsController extends Controller
                 ];
             }
             $blocks[$key]['to'] = $sg['arrival']['iataCode'] ?? $blocks[$key]['to'];
+            $blocks[$key]['points'][] = [$sg['departure']['iataCode'] ?? '', $sg['arrival']['iataCode'] ?? ''];
             $blocks[$key]['flights'][] = ($sg['departure']['iataCode'] ?? '') . '-' . ($sg['arrival']['iataCode'] ?? '') . ' ' . ($sg['carrierCode'] ?? '') . ($sg['number'] ?? '');
         }
+        // tab route: the itinerary's stops where the traveller turns around, e.g. LHE-LHR-LHE
+        $legEnds = [];
+        foreach ($priced['itineraries'] ?? [] as $it) {
+            $legEnds[] = [$it['segments'][0]['departure']['iataCode'] ?? '', end($it['segments'])['arrival']['iataCode'] ?? ''];
+        }
+        foreach ($blocks as &$blk) {
+            $route = [];
+            foreach ($blk['points'] as [$dep, $arr]) {
+                if (!$route) $route[] = $dep;
+                foreach ($legEnds as [$ld, $la]) if ($arr === $la) { $route[] = $arr; break; }
+            }
+            if (end($route) !== $blk['to']) $route[] = $blk['to'];
+            $blk['route'] = implode('-', $route);
+            unset($blk['points']);
+        }
+        unset($blk);
         return response()->view('flight.fare-rules-full', ['blocks' => array_values($blocks)])->header('Cache-Control', 'no-store');
     }
 
@@ -1118,6 +1135,10 @@ public function ticket($booking_ref)
         return $this->show_error('invoice', [
             'error_details' => 'Please provide a valid ticket URL.',
         ]);
+    }
+    // AQC: the e-ticket exists only after it is issued → until then show the invoice
+    if (!$booking->ticketAvailable()) {
+        return redirect()->route('flight.invoice', $booking->booking_code_ref);
     }
 
     return view('flight.ticket', compact('booking'));

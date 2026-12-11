@@ -12,7 +12,7 @@
         @foreach($blocks as $i => $block)
             <button type="button" class="fr-tab {{ $i === 0 ? 'is-active' : '' }}" role="tab" aria-selected="{{ $i === 0 ? 'true' : 'false' }}" data-fr-tab="{{ $frUid }}-{{ $i }}">
                 @if($frBadge($block['fare_type']))<span class="fr-tab-badge">{{ $frBadge($block['fare_type']) }}</span>@endif
-                <span class="fr-tab-text"><b>{{ $block['carrier'] }}</b><small>{{ $block['from'] }}-{{ $block['to'] }}</small></span>
+                <span class="fr-tab-text"><b>{{ $block['carrier'] }}</b><small>{{ $block['route'] ?? ($block['from'] . '-' . $block['to']) }}</small></span>
             </button>
         @endforeach
     </div>

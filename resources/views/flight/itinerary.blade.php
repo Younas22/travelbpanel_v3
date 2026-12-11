@@ -30,7 +30,7 @@
                     <img src="{{ $itinLogo($code) }}" alt="" onerror="this.onerror=null;this.src='{{ url('public/assets/images/list-plane.svg') }}';">
                     <div>
                         <b>{{ $seg['airline_name'] ?? $code }}</b>
-                        <small>{{ $code }} {{ $seg['flight_number'] ?? '' }}@if(!empty($seg['class'])) · {{ ucwords(str_replace('_', ' ', $seg['class'])) }}@endif</small>
+                        @php $fnNo = trim((string) ($seg['flight_number'] ?? '')); @endphp<small>{{ $fnNo !== '' && $code !== '' && str_starts_with($fnNo, $code) ? $fnNo : trim($code . ' ' . $fnNo) }}@if(!empty($seg['class'])) · {{ ucwords(str_replace('_', ' ', $seg['class'])) }}@endif</small>
                     </div>
                     <div class="fl-seg-bags">
                         @if($itinBag($seg['cabin_baggage'] ?? null))<span><i class="fas fa-suitcase"></i> {{ t('flightlist.cabin_bag') }} {{ $itinBag($seg['cabin_baggage']) }}</span>@endif
