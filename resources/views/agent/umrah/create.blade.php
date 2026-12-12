@@ -80,10 +80,10 @@
                         <div class="col-md-4">
                             <label class="form-label">Currency <span class="text-danger">*</span></label>
                             <select name="currceny" class="form-select" required>
-                                <option value="PKR" {{ old('currceny') == 'PKR' ? 'selected' : '' }}>PKR</option>
-                                <option value="USD" {{ old('currceny') == 'USD' ? 'selected' : '' }}>USD</option>
-                                <option value="SAR" {{ old('currceny') == 'SAR' ? 'selected' : '' }}>SAR</option>
-                                <option value="GBP" {{ old('currceny') == 'GBP' ? 'selected' : '' }}>GBP</option>
+                                @php $umCurDefault = old('currceny', optional(defaultCurrency())->currency_name); @endphp
+                                @foreach(\App\Models\Currencies::where('currency_status', '1')->orderByDesc('currency_default')->orderBy('currency_name')->get() as $umCur)
+                                    <option value="{{ $umCur->currency_name }}" @selected($umCurDefault === $umCur->currency_name)>{{ $umCur->currency_name }}</option>
+                                @endforeach
                             </select>
                         </div>
                         <div class="col-md-4">

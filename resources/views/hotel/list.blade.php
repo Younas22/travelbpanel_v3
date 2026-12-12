@@ -12,7 +12,7 @@
         $searchAdults = $hotel_search['adults'] ?? 2;
         $searchRooms  = $hotel_search['rooms'] ?? 1;
         $searchCity   = isset($hotel_search['city']) ? ucwords(str_replace('-', ' ', $hotel_search['city'])) : '';
-        $currency     = !empty($hotels) ? $hotels[0]['currency'] : 'PKR';
+        $currency     = !empty($hotels) ? $hotels[0]['currency'] : (optional(activeCurrency())->currency_name ?? walletCurrency());
 
         // amenities store Bootstrap Icons classes, which are not loaded on public pages
         $hlAmenityIcons = [

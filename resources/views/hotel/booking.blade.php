@@ -252,7 +252,7 @@
                             <input type="radio" name="accept_payment" value="agent_wallet" data-label="Agent Wallet" @checked($selectedPayment === 'agent_wallet')>
                             <span class="hb-pay-radio"></span>
                             <span class="hb-pay-logo is-icon"><i class="fas fa-wallet"></i></span>
-                            <span class="hb-pay-text"><b>Agent Wallet</b><small>Available Balance: PKR {{ number_format($agentWallet->balance, 2) }}</small></span>
+                            <span class="hb-pay-text"><b>Agent Wallet</b>@php $awCur = walletCurrency($agentWallet); $awShow = optional(activeCurrency())->currency_name ?? $awCur; @endphp<small>Available Balance: {{ $awShow }} {{ number_format($awShow !== $awCur ? convertCurrency($agentWallet->balance, $awCur, $awShow) : $agentWallet->balance, 2) }}</small></span>
                         </label>
                     @endif
                 </div>

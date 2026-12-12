@@ -435,7 +435,7 @@ class UmrahController extends Controller
             $agentWallet = AgentWallet::where('agent_id', $agentId)->first();
             if (!$agentWallet || !$agentWallet->hasSufficientBalance($totalPrice)) {
                 $available = $agentWallet ? number_format($agentWallet->balance, 2) : '0.00';
-                return back()->withInput()->with('error', "Insufficient wallet balance. Available: PKR {$available}. Please top up your wallet first.");
+                return back()->withInput()->with('error', "Insufficient wallet balance. Available: " . walletCurrency($agentWallet) . " {$available}. Please top up your wallet first.");
             }
         }
 

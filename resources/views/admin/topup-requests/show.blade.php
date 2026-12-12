@@ -22,7 +22,7 @@
                     </div>
                     <div class="col-md-6">
                         <label class="text-muted small">Amount Requested</label>
-                        <div class="fs-5 fw-bold text-primary">PKR {{ number_format($topupRequest->amount, 2) }}</div>
+                        <div class="fs-5 fw-bold text-primary">{{ walletCurrency(optional($topupRequest->agent)->wallet) }} {{ number_format($topupRequest->amount, 2) }}</div>
                     </div>
                     <div class="col-md-6">
                         <label class="text-muted small">Payment Method</label>
@@ -72,7 +72,7 @@
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-header bg-success text-white"><h6 class="mb-0">Approve Request</h6></div>
             <div class="card-body">
-                <p class="small text-muted">PKR {{ number_format($topupRequest->amount, 2) }} will be added to agent's wallet.</p>
+                <p class="small text-muted">{{ walletCurrency(optional($topupRequest->agent)->wallet) }} {{ number_format($topupRequest->amount, 2) }} will be added to agent's wallet.</p>
                 <form method="POST" action="{{ route('admin.topup.approve', $topupRequest) }}">
                     @csrf
                     <button type="submit" class="btn btn-success w-100"

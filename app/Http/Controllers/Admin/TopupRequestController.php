@@ -57,7 +57,7 @@ class TopupRequestController extends Controller
             'reviewed_at' => now(),
         ]);
 
-        return back()->with('success', 'Top-up request approved. PKR ' . number_format($topupRequest->amount, 2) . ' added to agent wallet.');
+        return back()->with('success', 'Top-up request approved. ' . walletCurrency($wallet) . ' ' . number_format($topupRequest->amount, 2) . ' added to agent wallet.');
     }
 
     public function reject(Request $request, AgentTopupRequest $topupRequest)

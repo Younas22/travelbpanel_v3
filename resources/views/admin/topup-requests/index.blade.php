@@ -45,7 +45,7 @@
                             <div class="fw-semibold">{{ $req->agent->full_name }}</div>
                             <div class="small text-muted">{{ $req->agent->agent_code }}</div>
                         </td>
-                        <td class="fw-semibold">PKR {{ number_format($req->amount, 2) }}</td>
+                        <td class="fw-semibold">{{ walletCurrency(optional($req->agent)->wallet) }} {{ number_format($req->amount, 2) }}</td>
                         <td>{{ $req->payment_method ?? '—' }}</td>
                         <td>
                             @if($req->payment_proof)
@@ -64,7 +64,7 @@
                                 <form method="POST" action="{{ route('admin.topup.approve', $req) }}" class="d-inline">
                                     @csrf
                                     <button type="submit" class="btn btn-sm btn-success"
-                                            onclick="return confirm('Approve PKR {{ number_format($req->amount, 0) }} top-up?')">
+                                            onclick="return confirm('Approve {{ walletCurrency(optional($req->agent)->wallet) }} {{ number_format($req->amount, 0) }} top-up?')">
                                         <i class="bi bi-check-lg"></i> Approve
                                     </button>
                                 </form>
