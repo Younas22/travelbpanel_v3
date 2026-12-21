@@ -16,6 +16,12 @@ return [
     'name' => env('APP_NAME', 'Laravel'),
 
     /*
+    | Hosts that must not appear in search engines (comma separated). Our public
+    | demo is listed by default; client installations are never affected.
+    */
+    'noindex_hosts' => env('NOINDEX_HOSTS', 'demo.travelbookingpanel.com'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------

@@ -20,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
         }
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Keep the public demo host out of Google (client hosts are not affected)
+        $middleware->append(\App\Http\Middleware\NoindexHost::class);
+
         // Register SetLocale middleware globally for web requests
         // outermost: background search requests never re-send the session cookie (see the class)
         $middleware->web(prepend: [
