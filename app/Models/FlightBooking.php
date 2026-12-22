@@ -430,19 +430,33 @@ class FlightBooking extends Model
             && !empty($this->booking_air_pnr)
             && !empty($this->booking_order_id)
             && empty($this->booking_ticket_numbers)
+            && !$this->ticketPending() // already paid to the supplier for ticketing
             && $this->booking_status_flag !== 'cancelled';
     }
 
     /**
      * Can the e-ticket be viewed / printed? AQC: only once the ticket is issued
-     * (ticket numbers from the API or added by the admin). Other suppliers: always.
+     * (ticket numbers from the API or added by the admin). Other suppliers (PKFARE):
+     * once the ticket numbers are in.
      */
     public function ticketAvailable(): bool
     {
         if (!self::supportsReserve($this->booking_supplier_name)) {
-            return true;
+            // PKFARE and others: only once the supplier has sent the ticket numbers
+            return !empty($this->booking_ticket_numbers);
         }
         return !empty($this->booking_ticket_numbers) || !empty($this->booking_ticketed_at);
+    }
+
+    /** Ticketing sent and paid with the supplier (PKFARE), ticket numbers not received yet. */
+    public function ticketPending(): bool
+    {
+        if (!empty($this->booking_ticket_numbers) || $this->booking_status_flag === 'cancelled') {
+            return false;
+        }
+        $r = $this->booking_ticket_response;
+        while (is_string($r)) { $r = json_decode($r, true); }
+        return is_array($r) && !empty($r['data']['pending']);
     }
 
     public function isReserved(): bool

@@ -75,9 +75,8 @@
                 <!-- Fare types (all on by default; sent with the search as ?fare_types=) — B2B (agents) only -->
                 @if(auth()->check() && auth()->user()->isAgent())
                 @php
-                    $fareTypeOptions = ['PUB_NEG' => 'PUB/NEG', 'NET' => 'NET', 'TOP' => 'TOP', 'LOW_CHA' => 'LOW/CHA', 'VFR' => 'VFR'];
-                    $selectedFareTypes = array_filter(explode(',', (string) request('fare_types')));
-                    $selectedFareTypes = array_intersect($selectedFareTypes, array_keys($fareTypeOptions)) ?: array_keys($fareTypeOptions);
+                    $fareTypeOptions = \App\Http\Controllers\FlightsController::FARE_TYPE_OPTIONS;
+                    $selectedFareTypes = \App\Http\Controllers\FlightsController::currentFareTypes(); // URL, else the last search (session)
                 @endphp
                 <div class="ff-cabin ff-fare">
                     <button type="button" class="ff-cabin-btn" id="flightFareBtn" aria-haspopup="true" aria-label="{{ t('flightform.fare_types') }}">

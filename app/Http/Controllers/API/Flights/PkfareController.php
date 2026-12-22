@@ -55,7 +55,12 @@ class PkfareController extends BaseController
     /** POST a signed JSON request; returns [decoded body|null, http status, raw body]. */
     private function call(array $creds, string $path, array $payload, int $timeout = 60): array
     {
+        // prices go out exactly as PKFARE sent them (36.96, not 36.96000000000000085…): some servers
+        // (XAMPP) set serialize_precision = 100, and PKFARE rejects such amounts (B188 "Ancillary info is inconsistent")
+        $prec = ini_get('serialize_precision');
+        ini_set('serialize_precision', '-1');
         $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        ini_set('serialize_precision', $prec);
         $headers = self::signHeaders($creds[0], $creds[1], $creds[2], $path, $body) + [
             'Content-Type' => 'application/json',
             'Accept'       => 'application/json',
@@ -204,6 +209,8 @@ class PkfareController extends BaseController
             'infants'     => (int) ($bd['infants'] ?? 0),
             'solutionId'  => (string) ($bd['solution_id'] ?? 'direct pricing'),
             'solutionKey' => $bd['solution_key'] ?? null,
+            // the chosen package (branded fare) — without it the lowest fare of the flight is priced
+            'brandFare'   => !empty($bd['brand_fare']) ? $bd['brand_fare'] : null,
         ], fn ($v) => $v !== null)];
 
         try {
@@ -254,6 +261,92 @@ class PkfareController extends BaseController
     }
 
     /**
+     * AncillaryPricing V7: paid baggage (1) and seats (2) for a priced solution (call within
+     * 30 minutes of PrecisePricing). Input: booking_data (flight_price output).
+     * Returns baggage options per journey and the seat map per segment, as the API sends them.
+     */
+    public function ancillary_pricing(Request $request)
+    {
+        $input = $request->all();
+        $creds = $this->creds($input);
+        $bd = is_string($input['booking_data'] ?? null) ? json_decode($input['booking_data'], true) : ($input['booking_data'] ?? null);
+        if (!$creds || !is_array($bd) || empty($bd['priced']) || empty(self::journeys($bd)['journey_0'])) {
+            return $this->sendError('Missing credentials or priced booking data.', [], 422);
+        }
+        $sol = $bd['solution'] ?? [];
+        $payload = ['pricing' => array_filter([
+            'solutionId' => (string) ($bd['solution_id'] ?? ''),
+            'brandFare'  => $sol['brandFare'] ?? null,
+            'multiTags'  => !empty($sol['multiTags']) ? $sol['multiTags'] : null,
+            'adults'     => (int) ($bd['adults'] ?? $sol['adults'] ?? 1),
+            'children'   => (int) ($bd['children'] ?? $sol['children'] ?? 0),
+            'infants'    => (int) ($bd['infants'] ?? $sol['infants'] ?? 0),
+            'ancillary'  => array_values(array_intersect([1, 2], array_map('intval', (array) ($input['types'] ?? [1, 2])))) ?: [1, 2],
+            'journeys'   => self::journeys($bd),
+        ], fn ($v) => $v !== null)];
+
+        try {
+            [$json, $status, $raw] = $this->call($creds, '/json/ancillaryPricingV7', $payload);
+        } catch (\Throwable $e) {
+            return $this->sendError('PKFARE ancillary pricing not reachable.', ['code' => 'unreachable'], 502);
+        }
+        $code = $json['errorCode'] ?? null;
+        if ($code !== '0') {
+            Log::info('PKFARE ancillary pricing', ['status' => $status, 'code' => $code, 'msg' => $json['errorMsg'] ?? substr((string) $raw, 0, 300)]);
+            return $this->sendError($json['errorMsg'] ?? 'Ancillary pricing failed.', ['code' => $code ?? ('http_' . $status)], 422);
+        }
+
+        $clean = fn (array $g) => array_intersect_key($g, array_flip(['airline', 'flightNum', 'arrival', 'arrivalDate', 'arrivalTime', 'departure', 'departureDate', 'departureTime', 'bookingCode']));
+        $baggage = [];
+        $seats = [];
+        foreach ($json['data'] ?? [] as $item) {
+            $segs = $item['ancillary']['journeys'] ?? [];
+            $bySegKey = collect($segs)->keyBy('segmentKey');
+            $journeySegs = array_values(array_map($clean, $segs));
+            foreach ($item['ancillary']['ancillaries']['baggage'] ?? [] as $b) {
+                $baggage[] = $b + ['ancillaryType' => 1, 'ancillaryJourneys' => $journeySegs];
+            }
+            foreach ($item['ancillary']['ancillaries']['seat'] ?? [] as $st) {
+                $seg = $bySegKey[$st['segmentKey'] ?? ''] ?? ($segs[0] ?? []);
+                // the API sends "available" as the text "True" / "False" → real boolean
+                $map = array_map(fn ($m) => ['available' => filter_var($m['available'] ?? false, FILTER_VALIDATE_BOOLEAN)] + $m, $st['seatMaps'] ?? []);
+                $seats[] = ['segmentKey' => $st['segmentKey'] ?? null, 'segment' => $clean($seg), 'seatMaps' => $map];
+            }
+        }
+        return $this->sendResponse(['baggage' => $baggage, 'seats' => $seats], 'Ancillaries priced.');
+    }
+
+    /**
+     * Chosen ancillaries (booking_data.ancillary_selection, see FlightsController) → PreciseBooking
+     * "ancillary": one entry per passenger with that passenger's bags and seats.
+     */
+    private function bookingAncillary(array $bd, array $passengers): array
+    {
+        $byPax = [];
+        foreach ($bd['ancillary_selection'] ?? [] as $sel) {
+            $pax = collect($passengers)->firstWhere('passengerIndex', (int) ($sel['passenger'] ?? 0));
+            if (!$pax || ($pax['psgType'] ?? '') === 'INF') continue;
+            $i = $pax['passengerIndex'];
+            $byPax[$i] ??= ['ancillaries' => [], 'ancillaryPassenger' => [
+                'firstName' => $pax['firstName'] ?? '', 'lastName' => $pax['lastName'] ?? '', 'psgType' => $pax['psgType'], 'sex' => $pax['sex'] ?? 'M',
+            ]];
+            $it = $sel['item'] ?? [];
+            if (($sel['kind'] ?? '') === 'seat') {
+                $byPax[$i]['ancillaries']['seat'][] = [
+                    'ancillaryKey'     => $it['ancillaryKey'] ?? '',
+                    'ancillaryType'    => '2',
+                    'ancillarySegment' => $it['segment'] ?? [],
+                ];
+            } elseif (($sel['kind'] ?? '') === 'baggage') {
+                $byPax[$i]['ancillaries']['baggage'][] = array_intersect_key($it, array_flip([
+                    'ancillaryType', 'ancillaryKey', 'payBaggageType', 'baggagePiece', 'baggageWeight', 'baggageCurrency', 'baggagePrice', 'description', 'ancillaryJourneys',
+                ]));
+            }
+        }
+        return array_values($byPax);
+    }
+
+    /**
      * PreciseBooking V8: create the PKFARE order (PNR) for a priced solution.
      * Same input / output as the other suppliers' booking: booking_data, guest, user_data
      * → [[status, response, Prn, order_id, response_error]].
@@ -272,8 +365,9 @@ class PkfareController extends BaseController
         }
         $sol = $bd['solution'] ?? [];
 
+        $passengers = $this->passengers($guests);
         $payload = ['booking' => [
-            'passengers' => $this->passengers($guests),
+            'passengers' => $passengers,
             'solution'   => array_filter([
                 'solutionId' => (string) ($bd['solution_id'] ?? ''),
                 'fareType'   => $sol['fareType'] ?? $bd['fare_type'] ?? null,
@@ -289,6 +383,10 @@ class PkfareController extends BaseController
             ], fn ($v) => $v !== null),
             'contact'    => $this->contact($user, $guests),
         ]];
+        // seats / paid bags the customer chose on the booking page (AncillaryPricing keys)
+        if ($ancillary = $this->bookingAncillary($bd, $passengers)) {
+            $payload['booking']['ancillary'] = $ancillary;
+        }
 
         try {
             [$json, $status, $raw] = $this->call($creds, '/json/preciseBooking_V8', $payload, 120);
@@ -308,6 +406,142 @@ class PkfareController extends BaseController
             'order_id'       => $json['data']['orderNum'],
             'response_error' => '',
         ]], 'successfully.');
+    }
+
+    /**
+     * Issue the ticket for a booked order: OrderPricing V6 (mandatory, re-checks PNR + price)
+     * → Ticketing (pays from the PKFARE prepay balance) → one OrderDetail check.
+     * Ticketing is asynchronous: ticket numbers usually come later (order_detail / polling),
+     * so a paid order without numbers yet is returned as "pending", not as a failure.
+     * Input: order_id (orderNum), pnr, email, name, phone.
+     * Output (same shape the site reads for every supplier): travelers[], tickets[], plus status, pending, air_pnr.
+     */
+    public function issue_ticket(Request $request)
+    {
+        $input = $request->all();
+        $creds = $this->creds($input);
+        if (!$creds || empty($input['order_id'])) {
+            return $this->sendError('Missing credentials or order id.', [], 422);
+        }
+        $orderNum = (string) $input['order_id'];
+
+        // Already paid / issuing / issued (e.g. a second request) → never pay again, just report the order
+        $before = $this->readOrder($creds, $orderNum);
+        if ($before && ($before['tickets'] || in_array($before['status'], ['ISS_PRC', 'ISSED'], true))) {
+            return $this->sendResponse($before + ['payment' => null], $before['tickets'] ? 'Ticket issued.' : 'Ticket is being issued.');
+        }
+
+        try {
+            // 1) OrderPricing — ticketing must follow within 30 minutes
+            [$json, $status, $raw] = $this->call($creds, '/json/orderPricingV6', ['orderPricing' => ['orderNum' => $orderNum]]);
+            $code = $json['errorCode'] ?? null;
+            if ($code !== '0') {
+                Log::info('PKFARE order pricing error', ['status' => $status, 'code' => $code, 'msg' => $json['errorMsg'] ?? substr((string) $raw, 0, 300)]);
+                return $this->sendError(trim(($code ?? 'http_' . $status) . ' ' . ($json['errorMsg'] ?? 'Order pricing failed.')), ['code' => $code], 422);
+            }
+
+            // 2) Ticketing — B024 "Order has been paid": already sent before, just read the order
+            [$json, $status, $raw] = $this->call($creds, '/json/ticketing', ['ticketing' => array_filter([
+                'orderNum' => $orderNum,
+                'PNR'      => $input['pnr'] ?? null,
+                'email'    => $input['email'] ?? null, // PKFARE mails payment / reimbursement notices here
+                'name'     => $input['name'] ?? null,
+                'telNum'   => !empty($input['phone']) ? preg_replace('/\D/', '', (string) $input['phone']) : null,
+            ])], 120);
+            $code = $json['errorCode'] ?? null;
+            if ($code !== '0' && $code !== 'B024') {
+                Log::info('PKFARE ticketing error', ['status' => $status, 'code' => $code, 'msg' => $json['errorMsg'] ?? substr((string) $raw, 0, 300)]);
+                return $this->sendError(trim(($code ?? 'http_' . $status) . ' ' . ($json['errorMsg'] ?? 'Ticketing failed.')), ['code' => $code], 422);
+            }
+            $paid = $json['data'] ?? null;
+        } catch (\Throwable $e) {
+            return $this->sendError('PKFARE ticketing not reachable: ' . $e->getMessage(), [], 502);
+        }
+
+        // 3) Ticket numbers if already issued; otherwise "pending" (checked again later)
+        $order = $this->readOrder($creds, $orderNum);
+        $order = $order ?: ['status' => 'ISS_PRC', 'pending' => true, 'failed' => false, 'air_pnr' => null, 'travelers' => [], 'tickets' => []];
+        $order['payment'] = $paid;
+        return $this->sendResponse($order, $order['tickets'] ? 'Ticket issued.' : 'Ticket is being issued.');
+    }
+
+    /**
+     * OrderDetail V14 → order status, airline PNR and ticket numbers (same shape as issue_ticket).
+     * Input: order_id (orderNum).
+     */
+    public function order_detail(Request $request)
+    {
+        $input = $request->all();
+        $creds = $this->creds($input);
+        if (!$creds || empty($input['order_id'])) {
+            return $this->sendError('Missing credentials or order id.', [], 422);
+        }
+        $order = $this->readOrder($creds, (string) $input['order_id']);
+        return $order ? $this->sendResponse($order, 'Order detail.') : $this->sendError('Order detail not available.', [], 422);
+    }
+
+    /**
+     * OrderDetail V14, read into: status, pending (ticket still on its way), failed (final state
+     * without ticket), air_pnr, travelers[] and tickets[] (one per passenger, numbers joined by "/").
+     * Ticket numbers: pnrList[].ticketNums first, else passengers[].ticketNum (PKFARE's own guidance).
+     */
+    private function readOrder(array $creds, string $orderNum): ?array
+    {
+        try {
+            [$json] = $this->call($creds, '/json/orderDetail/v14' /* lowercase: "V14" (as in the docs) returns 404 */, ['data' => [
+                'orderNum'      => $orderNum,
+                'includeFields' => 'passengers,journeys,solutions',
+            ]]);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        if (($json['errorCode'] ?? null) !== '0' || empty($json['data'])) {
+            Log::info('PKFARE order detail error', ['code' => $json['errorCode'] ?? null, 'msg' => $json['errorMsg'] ?? null]);
+            return null;
+        }
+        $o = $json['data']['originOrder'] ?? $json['data'];
+        $status = strtoupper((string) ($o['orderStatus'] ?? ''));
+        $passengers = collect($o['passengers'] ?? []);
+
+        // ticket numbers per passengerIndex
+        $byPax = [];
+        foreach ($o['pnrList'] ?? [] as $seg) {
+            foreach ($seg['ticketNums'] ?? [] as $t) {
+                if (!empty($t['ticketNum'])) $byPax[(int) ($t['passengerIndex'] ?? 0)][] = $t['ticketNum'];
+            }
+        }
+        if (!$byPax) {
+            foreach ($passengers as $p) {
+                $nums = array_filter(explode('/', (string) ($p['ticketNum'] ?? '')));
+                if ($nums) $byPax[(int) ($p['passengerIndex'] ?? 0)] = $nums;
+            }
+        }
+
+        $travelers = [];
+        $tickets = [];
+        $issued = $status === 'ISSED';
+        foreach ($passengers as $n => $p) {
+            $idx = (int) ($p['passengerIndex'] ?? $n + 1);
+            $travelers[] = ['id' => (string) $idx, 'name' => ['firstName' => $p['firstName'] ?? '', 'lastName' => $p['lastName'] ?? '']];
+            if ($issued && !empty($byPax[$idx])) {
+                $tickets[] = [
+                    'travelerId'     => (string) $idx,
+                    'documentNumber' => implode('/', array_values(array_unique($byPax[$idx]))),
+                    'documentType'   => 'ETICKET',
+                    'documentStatus' => $status,
+                ];
+            }
+        }
+
+        $final = in_array($status, ['ISSED', 'RSV_FAIL', 'CNCL', 'CNCL_REIMED', 'CNCL_TO_BE_REIM', 'CLOSED'], true);
+        return [
+            'status'    => $status,
+            'pending'   => !$tickets && !$final,              // e.g. ISS_PRC: paid, ticket on its way
+            'failed'    => !$tickets && $final,               // e.g. ticketing failed → cancelled / reimbursed
+            'air_pnr'   => $o['airPnr'] ?? ($o['pnrList'][0]['airPnr'] ?? null),
+            'travelers' => $travelers,
+            'tickets'   => $tickets,
+        ];
     }
 
     /**
@@ -410,6 +644,8 @@ class PkfareController extends BaseController
             'nonstop'       => 0,
             'airline'       => '',
             'solutions'     => $solutions ?? 0, // 0 = PKFARE's default amount
+            // every branded fare (package) of a flight, e.g. Economy Light / Smart / Flex
+            'returnBrandFarePrice' => 'Y',
             'searchAirLegs' => $legs,
         ];
     }
@@ -445,6 +681,8 @@ class PkfareController extends BaseController
             $total = $adt * $a + $chd * $c + $inf * $i + $extra;
             $money = fn ($v) => number_format($v, 2, '.', '');
             $bag = $sol['baggageMap']['ADT'][0] ?? [];
+            // what the branded fare includes, as the API lists it (otherFareRules.ADT[].detail)
+            $brandDetails = collect($sol['otherFareRules']['ADT'] ?? [])->pluck('detail')->flatten()->filter()->unique()->values()->all();
             $route = [];
             $segNo = 0; // PKFARE miniRuleMap counts segments 1, 2, … across the whole solution
             foreach ($legs as [$legFlight, $segs]) {
@@ -496,6 +734,8 @@ class PkfareController extends BaseController
                         'flight_id'    => $flight['flightId'],
                         'plating'      => $sol['platingCarrier'] ?? null,
                         'fare_type'    => $sol['fareType'] ?? null,
+                        'brand_fare'   => $sol['brandFare'] ?? null,
+                        'multi_tags'   => $sol['multiTags'] ?? null,
                         'last_tkt'     => $flight['lastTktTime'] ?? null,
                         'currency'     => $sol['currency'] ?? null,
                         'amount'       => $money($total),
@@ -509,6 +749,9 @@ class PkfareController extends BaseController
                     'redirect_url'   => '',
                     'refundable'     => '',
                     'fare_rules'     => self::fareRules($sol, ++$segNo),
+                    'fare_type'      => $sol['fareType'] ?? null,
+                    'brand_fare'     => $sol['brandFare'] ?? null,
+                    'brand_details'  => $brandDetails,
                     'supplier'       => 'pkfare',
                     'type'           => $input['type'] ?? 'oneway',
                 ];
@@ -518,7 +761,46 @@ class PkfareController extends BaseController
             $results[] = ['segments' => $route];
         }
 
-        return $results;
+        return self::groupPackages($results);
+    }
+
+    /**
+     * Same flight (same segments) returned with several branded fares → one result with
+     * "packages" (cheapest first); the result itself is its cheapest package.
+     * One package per brand name (the cheapest one).
+     */
+    private static function groupPackages(array $results): array
+    {
+        $groups = [];
+        foreach ($results as $r) {
+            $key = json_encode($r['segments'][0][0]['booking_data']['journeys'] ?? []);
+            $groups[$key][] = $r;
+        }
+        $out = [];
+        foreach ($groups as $group) {
+            usort($group, fn ($a, $b) => (float) $a['segments'][0][0]['price'] <=> (float) $b['segments'][0][0]['price']);
+            $byBrand = [];
+            foreach ($group as $r) {
+                $brand = strtoupper(trim((string) ($r['segments'][0][0]['brand_fare'] ?? ''))) . '|' . ($r['segments'][0][0]['fare_type'] ?? '');
+                $byBrand[$brand] ??= $r;
+            }
+            $main = $group[0];
+            if (count($byBrand) > 1) {
+                $main['packages'] = array_values(array_map(fn ($r) => [
+                    'brand'         => $r['segments'][0][0]['brand_fare'] ?? null,
+                    'details'       => $r['segments'][0][0]['brand_details'] ?? [],
+                    'fare_type'     => $r['segments'][0][0]['fare_type'] ?? null,
+                    'price'         => $r['segments'][0][0]['price'],
+                    'currency'      => $r['segments'][0][0]['currency'],
+                    'baggage'       => $r['segments'][0][0]['baggage'],
+                    'cabin_baggage' => $r['segments'][0][0]['cabin_baggage'],
+                    'fare_rules'    => $r['segments'][0][0]['fare_rules'] ?? [],
+                    'segments'      => $r['segments'],
+                ], $byBrand));
+            }
+            $out[] = $main;
+        }
+        return $out;
     }
 
     /**

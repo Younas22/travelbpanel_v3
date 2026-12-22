@@ -178,7 +178,7 @@
                     $day = $dcFirst->copy()->addDays($d);
                     $ret = $dcReturn ? $day->copy()->addDays($dcTripLen) : null;
                     $p = array_merge($dcParams, ['departure_date' => $day->format('d-m-Y')], $ret ? ['return_date' => $ret->format('d-m-Y')] : []);
-                    $dcDays[] = ['date' => $day, 'ret' => $ret, 'url' => route('search', $p), 'current' => $day->equalTo($dcStart)];
+                    $dcDays[] = ['date' => $day, 'ret' => $ret, 'url' => route('search', $p) . (filled(request('fare_types')) ? '?' . http_build_query(['fare_types' => request('fare_types')]) : ''), 'current' => $day->equalTo($dcStart)];
                 }
                 // traveller counts: a one-way URL has no return date, so its segments shift left
                 $dcPax = $dcIsRound
@@ -188,7 +188,7 @@
         @endphp
         @if(count($dcDays))
             <div class="fl-datecal" id="flDateCal"
-                 data-url="{{ route('flights.date-price') }}"
+                 data-url="{{ route('flights.date-price') }}" data-fare-types="{{ request('fare_types') }}"
                  data-origin="{{ strtoupper($dcParams['origin']) }}" data-destination="{{ strtoupper($dcParams['destination']) }}"
                  data-trip="{{ $dcParams['trip'] }}" data-class="{{ $dcParams['flight_type'] }}"
                  data-adults="{{ $dcPax[0] }}" data-children="{{ $dcPax[1] }}" data-infants="{{ $dcPax[2] }}">
@@ -358,6 +358,8 @@
                             $legs = $isRound ? array_slice($segment['segments'], 0, 2) : [$segment['segments'][0]];
                             $price = $toActive($first['price'], $first['currency'] ?? null);
                             $modalId = 'flModal' . $loop->iteration;
+                            // branded fares (packages) of this flight from the API, cheapest first
+                            $pkgs = count($segment['packages'] ?? []) > 1 ? $segment['packages'] : [];
                         @endphp
                         <article class="fl-card flight-card"
                              data-index="{{ $loop->index }}"
@@ -474,7 +476,7 @@
                                     @if(!empty($first['class']))
                                         <span class="fl-fare-type">{{ ucwords(str_replace('_', ' ', $first['class'])) }}</span>
                                     @endif
-                                    <small>{{ t('flightlist.total_fare') }}</small>
+                                    <small>{{ $pkgs ? 'From' : t('flightlist.total_fare') }}</small>
                                     <b>{{ $activeCurrency->currency_name }} <span class="fl-amount">{{ number_format($price + $flFee, 2) }}</span></b>
                                     <small>{{ $flight_search['passenger_count'] ?? 1 }} {{ ($flight_search['passenger_count'] ?? 1) == 1 ? t('flightform.passenger') : t('flightform.passengers') }}</small>
                                     @if($flAgent)
@@ -484,13 +486,67 @@
                                         </span>
                                     @endif
                                 </div>
-                                <form action="{{ route('flights.booking') }}" method="post">
-                                    @csrf
-                                    <input name="routes" type="hidden" value="{{ encrypt(json_encode($segment)) }}">
-                                    <input name="booking_data" type="hidden" value="{{ encrypt(json_encode($first['booking_data'])) }}">
-                                    <button type="submit" class="fl-book-btn">{{ t('flightlist.book') }} <i class="fas fa-arrow-right"></i></button>
-                                </form>
+                                @if($pkgs)
+                                    <span class="fl-pkg-count"><i class="fas fa-layer-group"></i> {{ count($pkgs) }} packages</span>
+                                    <button type="button" class="fl-book-btn" data-fl-pkg aria-expanded="false"><span>Select package</span> <i class="fas fa-chevron-down"></i></button>
+                                @else
+                                    <form action="{{ route('flights.booking') }}" method="post" data-skeleton="booking">
+                                        @csrf
+                                        <input name="routes" type="hidden" value="{{ encrypt(json_encode(['segments' => $segment['segments']])) }}">
+                                        <input name="booking_data" type="hidden" value="{{ encrypt(json_encode($first['booking_data'])) }}">
+                                        <button type="submit" class="fl-book-btn">{{ t('flightlist.book') }} <i class="fas fa-arrow-right"></i></button>
+                                    </form>
+                                @endif
                             </div>
+
+                            @if($pkgs)
+                                @php
+                                    // tier by price: cheapest = Basic, most expensive = Premium, second cheapest = Recommended
+                                    $pkgCount = count($pkgs);
+                                    $pkgTier = fn ($i) => $i === 0 ? ['Basic', 'is-basic'] : ($i === $pkgCount - 1 ? ['Premium', 'is-premium'] : ($i === 1 ? ['Recommended', 'is-recommended'] : [null, '']));
+                                @endphp
+                                <!-- Packages (branded fares) of this flight, as the airline / API offers them: opens under the card -->
+                                <div class="fl-pkg-inline" data-fl-pkg-panel hidden>
+                                    <div class="fl-pkg-panel">
+                                        <div class="fl-pkg-head"><span><i class="fas fa-layer-group"></i> Choose your package</span><b>{{ $legs[0][0]['departure']['airport'] }} <i class="fas fa-arrow-right"></i> {{ end($legs[0])['arrival']['airport'] }}</b><small>{{ $first['airline_name'] ?? '' }}</small></div>
+                                        <div class="fl-pkg-grid">
+                                            @foreach($pkgs as $pi => $pkg)
+                                                @php
+                                                    [$tierName, $tierClass] = $pkgTier($pi);
+                                                    $pkgPrice = $toActive($pkg['price'], $pkg['currency'] ?? null) + $flFee;
+                                                    $pkgFirst = $pkg['segments'][0][0];
+                                                    $pkgName = trim((string) ($pkg['brand'] ?? '')) !== '' ? ucwords(strtolower($pkg['brand'])) : 'Standard fare';
+                                                    $pkgRules = collect($pkg['fare_rules'] ?? [])->filter(fn ($r) => in_array($r['label'] ?? '', ['Refund', 'Change'], true))->values();
+                                                @endphp
+                                                <div class="fl-pkg {{ $tierClass }}">
+                                                    @if($tierName)<span class="fl-pkg-tier">@if($tierClass === 'is-recommended')<i class="fas fa-star"></i> @endif{{ $tierName }}</span>@endif
+                                                    <h4 class="fl-pkg-name">{{ $pkgName }}</h4>
+                                                    <div class="fl-pkg-price"><small>{{ $activeCurrency->currency_name }}</small> {{ number_format($pkgPrice, 2) }}</div>
+                                                    @if($pi > 0)<p class="fl-pkg-diff">+ {{ $activeCurrency->currency_name }} {{ number_format($pkgPrice - ($toActive($pkgs[0]['price'], $pkgs[0]['currency'] ?? null) + $flFee), 2) }} more</p>@endif
+                                                    <ul class="fl-pkg-list">
+                                                        <li><i class="fas fa-suitcase-rolling"></i> Checked: {{ $baggageLabel($pkg['baggage'] ?? null) }}</li>
+                                                        @if(!empty($pkg['cabin_baggage']))<li><i class="fas fa-suitcase"></i> Cabin: {{ $baggageLabel($pkg['cabin_baggage']) }}</li>@endif
+                                                        @foreach($pkgRules as $r)
+                                                            @php $ok = str_starts_with((string) ($r['status'] ?? ''), 'Allowed'); @endphp
+                                                            <li class="{{ $ok ? '' : 'is-no' }}"><i class="fas {{ $ok ? 'fa-check' : 'fa-xmark' }}"></i> {{ $r['label'] }}: {{ $r['status'] }}@if(!empty($r['fee'])) · {{ $r['fee'] }}@endif</li>
+                                                        @endforeach
+                                                        @foreach($pkg['details'] ?? [] as $d)
+                                                            <li><i class="fas fa-check"></i> {{ ucfirst(strtolower($d)) }}</li>
+                                                        @endforeach
+                                                    </ul>
+                                                    <form action="{{ route('flights.booking') }}" method="post" data-skeleton="booking" class="fl-pkg-form">
+                                                        @csrf
+                                                        <input name="routes" type="hidden" value="{{ encrypt(json_encode(['segments' => $pkg['segments']])) }}">
+                                                        <input name="booking_data" type="hidden" value="{{ encrypt(json_encode($pkgFirst['booking_data'])) }}">
+                                                        <button type="submit" class="fl-pkg-btn">Book {{ $pkgName }} <i class="fas fa-arrow-right"></i></button>
+                                                    </form>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                        <p class="fl-rules-foot"><i class="fas fa-circle-info"></i> Packages, prices and what they include are as provided by the airline.</p>
+                                    </div>
+                                </div>
+                            @endif
 
                             @if($frBlocks || $frFull)
                                 <!-- Fare rules modal: refund / change policy from the API response -->
@@ -974,6 +1030,7 @@
             date: day.dataset.date, adults: cal.dataset.adults, children: cal.dataset.children, infants: cal.dataset.infants
         });
         if (day.dataset['return']) q.set('return_date', day.dataset['return']);
+        if (cal.dataset.fareTypes) q.set('fare_types', cal.dataset.fareTypes); // prices for the picked fare types only
         fetch(cal.dataset.url + '?' + q.toString(), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (d) {
@@ -1007,6 +1064,27 @@ document.addEventListener('click', function (e) {
             .then(html => { body.innerHTML = html; box.dataset.state = 'done'; })
             .catch(() => { body.innerHTML = '<p class="fl-rules-full-msg"><i class="fas fa-circle-exclamation"></i> Could not load the fare rules. Please close and open again.</p>'; box.removeAttribute('data-state'); });
     }, 0);
+});
+
+// Packages (PKFARE branded fares): "Select package" opens the packages under that flight card (one card at a time)
+document.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-fl-pkg]');
+    if (!btn) return;
+    const card = btn.closest('.fl-card');
+    const panel = card && card.querySelector('[data-fl-pkg-panel]');
+    if (!panel) return;
+    const open = panel.hidden;
+    document.querySelectorAll('[data-fl-pkg-panel]').forEach(p => {
+        if (p === panel) return;
+        p.hidden = true;
+        const b = p.closest('.fl-card').querySelector('[data-fl-pkg]');
+        if (b) { b.setAttribute('aria-expanded', 'false'); b.querySelector('span').textContent = 'Select package'; b.closest('.fl-card').classList.remove('is-pkg-open'); }
+    });
+    panel.hidden = !open;
+    card.classList.toggle('is-pkg-open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.querySelector('span').textContent = open ? 'Hide packages' : 'Select package';
+    if (open) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 });
 
 // Fare rules popup (AQC): fare component tabs + Expand all / Collapse all

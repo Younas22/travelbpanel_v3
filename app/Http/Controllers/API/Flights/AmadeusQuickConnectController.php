@@ -75,12 +75,18 @@ class AmadeusQuickConnectController extends BaseController
         'all'        => ['PUBLISHED', 'NEGOTIATED'],
     ];
 
+    /** "published,corporate" → ["PUBLISHED", "CORPORATE"] */
+    protected static function fareTypeValues(string $list): array
+    {
+        return array_values(array_unique(array_merge(...array_map(fn ($t) => self::FARE_TYPES[$t] ?? [], explode(',', $list)))));
+    }
+
     /**
      * Flight Offers Search — POST /v2/shopping/flight-offers
      *
      * Standard project params (origin, destination, type, departure_date, return_date, adults, children, infants,
      * class, currency, api_credential_1/2, env, user_ip) plus the AQC-specific:
-     *   fare_type (required): published | negotiated | corporate | all
+     *   fare_type (required): published | negotiated | corporate | all, or several comma-separated ("published,corporate")
      *   non_stop, included_bags_only, branded_fares, max (default 100). Source is always GDS.
      */
     public function flight_search(Request $request): JsonResponse
@@ -88,7 +94,10 @@ class AmadeusQuickConnectController extends BaseController
         // The website search doesn't send fare_type — default to published fares
         if (blank($request->input('fare_type'))) $request->merge(['fare_type' => 'published']);
         $input = $request->all();
-        $validator = Validator::make($input, $this->credentialRules() + [
+        // fare_type may list several types: "published,corporate"
+        $ftList = array_values(array_unique(array_filter(array_map('trim', explode(',', strtolower((string) $input['fare_type']))))));
+        $input['fare_type'] = $ftList ? implode(',', $ftList) : 'published';
+        $validator = Validator::make($input + ['fare_types_list' => $ftList], $this->credentialRules() + [
             'origin'         => 'required|string|size:3',
             'destination'    => 'required|string|size:3',
             'type'           => 'required|in:oneway,round',
@@ -99,7 +108,8 @@ class AmadeusQuickConnectController extends BaseController
             'infants'        => 'nullable|integer|min:0',
             'class'          => 'required|in:economy,premium_economy,business,first',
             'currency'       => 'required|string|size:3',
-            'fare_type'      => 'required|in:' . implode(',', array_keys(self::FARE_TYPES)),
+            'fare_type'      => 'required|string',
+            'fare_types_list.*' => 'in:' . implode(',', array_keys(self::FARE_TYPES)),
             'commission'     => 'nullable|numeric',
             'discount'       => 'nullable|numeric',
             'user_ip'        => 'nullable|string',
@@ -125,7 +135,7 @@ class AmadeusQuickConnectController extends BaseController
             $searchCriteria = [
                 'maxFlightOffers' => (int) ($input['max'] ?? 100),
                 'pricingOptions'  => array_filter([
-                    'fareType'                => self::FARE_TYPES[$input['fare_type']],
+                    'fareType'                => self::fareTypeValues($input['fare_type']),
                     'includedCheckedBagsOnly' => !empty($input['included_bags_only']) ?: null,
                 ]),
                 'flightFilters'   => [
@@ -238,7 +248,7 @@ class AmadeusQuickConnectController extends BaseController
             $currency = $offer['price']['currency'] ?? strtoupper($input['currency']);
             $total = (float) ($offer['price']['grandTotal'] ?? $offer['price']['total'] ?? 0);
             $pax = $this->paxPrices($offer['travelerPricings'] ?? []);
-            $fareTypes = $offer['pricingOptions']['fareType'] ?? self::FARE_TYPES[$input['fare_type']];
+            $fareTypes = $offer['pricingOptions']['fareType'] ?? self::fareTypeValues($input['fare_type']);
             $refundable = $this->isRefundableOffer($offer);
             $adultFare = $offer['travelerPricings'][0]['fareDetailsBySegment'] ?? [];
             $fareBySegment = collect($adultFare)->keyBy('segmentId');
@@ -471,13 +481,86 @@ class AmadeusQuickConnectController extends BaseController
             return $this->sendError('Validation Error.', $validator->errors());
         }
 
+        // Upsell is only allowed for offers that carry AFF branded fares.
+        $offers = array_values(array_filter($this->offers($input['flight_offers']), [$this, 'hasBrandedFare']));
+        if (!$offers) {
+            return $this->sendError('Upsell not available: the offer has no branded fares.', [], 422);
+        }
+
         $result = $this->call($input, 'post', 'v1/shopping/flight-offers/upselling', [
-            'data' => ['type' => 'flight-offers-upselling', 'flightOffers' => $this->offers($input['flight_offers'])],
+            'data' => ['type' => 'flight-offers-upselling', 'flightOffers' => $offers],
         ]);
 
         return $result['ok']
             ? $this->sendResponse($result['body'], 'Upsell offers retrieved.')
             : $this->apiError('Upsell failed', $result);
+    }
+
+    /** True when every segment of the offer has a branded fare (AFF). */
+    protected function hasBrandedFare(array $offer): bool
+    {
+        $segments = [];
+        foreach ($offer['travelerPricings'] ?? [] as $tp) {
+            foreach ($tp['fareDetailsBySegment'] ?? [] as $fd) {
+                $segments[] = $fd;
+            }
+        }
+        if (!$segments) {
+            return false;
+        }
+        foreach ($segments as $fd) {
+            if (empty($fd['brandedFare'])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Flight Availabilities Search — POST /v1/shopping/availability/flight-availabilities
+     * origin_destinations: [{ id, origin, destination, date (Y-m-d), time? }], adults, children?, sources?
+     */
+    public function flight_availability(Request $request): JsonResponse
+    {
+        $input = $request->all();
+        $validator = Validator::make($input, $this->credentialRules() + [
+            'origin_destinations'               => 'required|array|min:1',
+            'origin_destinations.*.origin'      => 'required|string|size:3',
+            'origin_destinations.*.destination' => 'required|string|size:3',
+            'origin_destinations.*.date'        => 'required|date_format:Y-m-d',
+            'adults'                            => 'required|integer|min:1|max:9',
+            'children'                          => 'nullable|integer|min:0|max:8',
+        ]);
+        if ($validator->fails()) {
+            return $this->sendError('Validation Error.', $validator->errors());
+        }
+
+        $ods = [];
+        foreach (array_values($input['origin_destinations']) as $i => $od) {
+            $ods[] = [
+                'id'                      => (string) ($od['id'] ?? $i + 1),
+                'originLocationCode'      => strtoupper($od['origin']),
+                'destinationLocationCode' => strtoupper($od['destination']),
+                'departureDateTime'       => array_filter(['date' => $od['date'], 'time' => $od['time'] ?? null]),
+            ];
+        }
+        $travelers = [];
+        for ($n = 0; $n < (int) $input['adults']; $n++) {
+            $travelers[] = ['id' => (string) (count($travelers) + 1), 'travelerType' => 'ADULT'];
+        }
+        for ($n = 0; $n < (int) ($input['children'] ?? 0); $n++) {
+            $travelers[] = ['id' => (string) (count($travelers) + 1), 'travelerType' => 'CHILD'];
+        }
+
+        $result = $this->call($input, 'post', 'v1/shopping/availability/flight-availabilities', [
+            'originDestinations' => $ods,
+            'travelers'          => $travelers,
+            'sources'            => $input['sources'] ?? ['GDS'],
+        ]);
+
+        return $result['ok']
+            ? $this->sendResponse($result['body'], 'Availability retrieved.')
+            : $this->apiError('Availability search failed', $result);
     }
 
     /**

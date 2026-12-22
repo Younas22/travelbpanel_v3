@@ -77,6 +77,11 @@ class FlightsController extends Controller
         $creds = TravelPartner::where('status', 'active')->where('supplier_type', 'flight')->get();
         $isB2B = auth()->check() && auth()->user()->isAgent();
 
+        // B2B: fare types picked in the search form (only the search form value is kept, no results)
+        if ($isB2B && !$req->boolean('_load')) {
+            session(['flight_fare_types' => self::pickedFareTypes($req->input('fare_types'))]);
+        }
+
         // one supplier, live: its results page (the loading page shows the first one that has
         // flights and adds the cards of the others to it as they answer)
         if ($req->boolean('_load')) {
@@ -209,6 +214,44 @@ class FlightsController extends Controller
      * Search every active flight supplier and merge the results (used by the results page
      * and the date-price calendar). B2C gets public fares only.
      */
+    /** Search form fare type options (B2B). */
+    // AQC fare types. CORP (corporate) needs a corporate code from Amadeus (error 32171 without one) — add 'CORP' => 'CORP' once it is set up
+    public const FARE_TYPE_OPTIONS = ['PUB' => 'PUB', 'NEG' => 'NEG', 'BOTH' => 'PUB/NEG'];
+
+    /** ?fare_types= → valid picked codes (none / unknown → all). */
+    public static function pickedFareTypes(?string $raw): array
+    {
+        $picked = array_values(array_intersect(array_map('trim', explode(',', strtoupper((string) $raw))), array_keys(self::FARE_TYPE_OPTIONS)));
+        return $picked ?: array_keys(self::FARE_TYPE_OPTIONS);
+    }
+
+    /** Fare types of the current search: the URL first (live loads), then the session. */
+    public static function currentFareTypes(): array
+    {
+        $raw = request('fare_types');
+        return filled($raw) ? self::pickedFareTypes($raw) : self::pickedFareTypes(implode(',', (array) session('flight_fare_types', [])));
+    }
+
+    /** Picked form codes → supplier fare type values that may be shown. */
+    protected static function allowedFareCodes(array $picked): array
+    {
+        $map = [
+            'PUB'  => ['PUBLISHED', 'PUB', 'PUBLIC'],
+            'NEG'  => ['NEGOTIATED', 'NEG', 'NET', 'PRIVATE', 'PRV'],
+            'CORP' => ['CORPORATE', 'CORP'],
+        ];
+        $map['BOTH'] = array_merge($map['PUB'], $map['NEG']);
+        return array_values(array_unique(array_merge(...array_map(fn ($k) => $map[$k] ?? [], $picked))));
+    }
+
+    /** Picked fare types (PUB / NEG / CORP) → AQC fare_type list, e.g. "published,corporate". */
+    protected function aqcFareType(?string $picked): string|false
+    {
+        $map = ['PUB' => ['published'], 'NEG' => ['negotiated'], 'BOTH' => ['published', 'negotiated'], 'CORP' => ['corporate']];
+        $types = array_values(array_unique(array_merge(...array_values(array_intersect_key($map, array_flip(self::pickedFareTypes($picked)))))));
+        return $types ? implode(',', $types) : false;
+    }
+
     protected function supplierFlights($api_creds, array $p, $currency, bool $isB2B): \Illuminate\Support\Collection
     {
         $aggregated_flights = collect();
@@ -243,6 +286,11 @@ class FlightsController extends Controller
             // B2C (guests / customers): public (published) fares only
             if (!$isB2B) {
                 $payload['fare_type'] = 'published';
+            } elseif ($api_cred->apiSlug() === 'amadeus_quick_connect') {
+                // B2B: the fare types picked in the search form (?fare_types=)
+                $aqcFare = $this->aqcFareType(implode(',', self::currentFareTypes()));
+                if ($aqcFare === false) continue; // none of the picked types exists on AQC
+                $payload['fare_type'] = $aqcFare;
             }
 
             $endpoint = url('/')."/api/".$api_cred->apiSlug()."/flight_search";
@@ -266,9 +314,27 @@ class FlightsController extends Controller
         // B2C: drop fares a supplier marks as non-public (PKFARE PRIVATE, AQC NEGOTIATED / CORPORATE, ...);
         // results without a fare type are kept
         if (!$isB2B) {
-            $aggregated_flights = $aggregated_flights->filter(function ($f) {
-                $type = strtoupper(trim(explode(',', (string) ($f['segments'][0][0]['fare_type'] ?? ''))[0]));
+            $isPublic = function ($fareType) {
+                $type = strtoupper(trim(explode(',', (string) ($fareType ?? ''))[0]));
                 return $type === '' || in_array($type, ['PUBLIC', 'PUBLISHED', 'PUB'], true);
+            };
+            // packages (branded fares): keep the public ones; the card becomes its cheapest public package
+            $aggregated_flights = $aggregated_flights->map(function ($f) use ($isPublic) {
+                if (empty($f['packages'])) return $f;
+                $pkgs = array_values(array_filter($f['packages'], fn ($p) => $isPublic($p['fare_type'] ?? null)));
+                if (!$pkgs) return null;
+                $f['segments'] = $pkgs[0]['segments'];
+                if (count($pkgs) > 1) $f['packages'] = $pkgs; else unset($f['packages']);
+                return $f;
+            })->filter()->filter(fn ($f) => $isPublic($f['segments'][0][0]['fare_type'] ?? null))->values();
+        }
+
+        // B2B: only the fare types picked in the search form (results without a fare type are kept)
+        if ($isB2B) {
+            $allowed = self::allowedFareCodes(self::currentFareTypes());
+            $aggregated_flights = $aggregated_flights->filter(function ($f) use ($allowed) {
+                $t = strtoupper(trim(explode(',', (string) ($f['segments'][0][0]['fare_type'] ?? ''))[0]));
+                return $t === '' || in_array($t, $allowed, true);
             })->values();
         }
 
@@ -362,6 +428,86 @@ class FlightsController extends Controller
         }
         unset($blk);
         return response()->view('flight.fare-rules-full', ['blocks' => array_values($blocks)])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * PKFARE seats + paid baggage for the booking page (loaded after the page opens).
+     * Live AncillaryPricing call; every option is handed out as an encrypted token
+     * (key, price, segment) so flight_booking() can trust it. Nothing is stored.
+     * 204 = nothing to offer (API off for the account, no ancillaries on the route…).
+     */
+    public function ancillaryOptions(Request $request)
+    {
+        try {
+            $bd = json_decode(decrypt((string) $request->input('booking_data')), true);
+        } catch (\Throwable $e) {
+            $bd = null;
+        }
+        $partner = TravelPartner::where('status', 'active')->where('supplier_type', 'flight')->get()
+            ->first(fn ($p) => $p->apiSlug() === 'pkfare');
+        if (!is_array($bd) || empty($bd['priced']) || !$partner) {
+            return response('', 204);
+        }
+        try {
+            $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(60)
+                ->post(url('/') . '/api/pkfare/ancillary_pricing', $this->supplierCredentials($partner) + ['booking_data' => json_encode($bd)])
+                ->json() ?? [];
+        } catch (\Throwable $e) {
+            $rep = [];
+        }
+        $baggage = $rep['data']['baggage'] ?? [];
+        $seats = collect($rep['data']['seats'] ?? [])->filter(fn ($s) => !empty($s['seatMaps']))->values()->all();
+        if (empty($rep['success']) || (!$baggage && !$seats)) {
+            return response('', 204)->header('X-Ancillary-Status', (string) ($rep['data']['code'] ?? 'none'));
+        }
+        $search = session('flight_search', []);
+        return response()->view('flight.ancillary', [
+            'baggage'  => $baggage,
+            'seats'    => $seats,
+            'adults'   => (int) ($search['adults'] ?? $bd['adults'] ?? 1),
+            'children' => (int) ($search['children'] ?? $bd['children'] ?? 0),
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Seats / bags chosen on the booking page (anc_seat[p][seg], anc_bag[p][journey] = tokens
+     * from ancillaryOptions) → validated list + total in the booking currency.
+     */
+    protected function chosenAncillaries(Request $request, string $currency, int $paxWithSeat): array
+    {
+        $out = [];
+        $total = 0.0;
+        $usedSeats = [];
+        foreach (['seat' => 'anc_seat', 'baggage' => 'anc_bag'] as $kind => $field) {
+            foreach ((array) $request->input($field, []) as $pax => $list) {
+                $pax = (int) $pax;
+                if ($pax < 1 || $pax > $paxWithSeat) continue;
+                foreach ((array) $list as $slot => $token) {
+                    if (!is_string($token) || $token === '') continue;
+                    try {
+                        $opt = json_decode(decrypt($token), true);
+                    } catch (\Throwable $e) {
+                        continue;
+                    }
+                    if (($opt['kind'] ?? '') !== $kind || empty($opt['item']['ancillaryKey'])) continue;
+                    if ($kind === 'seat') {
+                        $seatId = ($opt['slot'] ?? '') . '|' . $opt['item']['ancillaryKey'];
+                        if (isset($usedSeats[$seatId])) continue; // one traveller per seat
+                        $usedSeats[$seatId] = true;
+                    }
+                    $price = (float) ($opt['price'] ?? 0);
+                    $from = strtoupper((string) ($opt['currency'] ?? $currency)) ?: $currency;
+                    $inBooking = $from !== $currency ? (float) convertCurrency($price, $from, $currency) : $price;
+                    $total += $inBooking;
+                    $out[] = [
+                        'kind' => $kind, 'passenger' => $pax, 'label' => $opt['label'] ?? '',
+                        'price' => number_format($price, 2, '.', ''), 'currency' => $from, 'price_in_booking' => number_format($inBooking, 2, '.', ''),
+                        'item' => $opt['item'],
+                    ];
+                }
+            }
+        }
+        return [$out, round($total, 2)];
     }
 
     public function datePrice(Request $request)
@@ -826,9 +972,21 @@ private function toYmdFormat($date)
         $price          = decrypt($request->input('price'));
         $partnerName    = decrypt($request->input('partner_name'));
         $payment        = $request->input('accept_payment');
-        $reserve        = $request->boolean('reserve') && FlightBooking::supportsReserve($partnerName); // "Reserve" (AQC only): PNR now, pay later
+        $reserve        = $request->boolean('reserve') && FlightBooking::supportsReserve($partnerName) && auth()->check() && auth()->user()->isAgent(); // "Reserve" (AQC, B2B only): PNR now, pay later
 
         $get_traveller = session('flight_search');
+
+        // PKFARE seats / paid bags chosen on the booking page: checked from their tokens,
+        // added to the amount paid and sent with the supplier booking (booking_data).
+        if ($partnerName === 'pkfare' && is_array($bookingPayload)) {
+            [$ancSel, $ancTotal] = $this->chosenAncillaries($request, (string) $currency, (int) ($get_traveller['adults'] ?? 0) + (int) ($get_traveller['children'] ?? 0));
+            if ($ancSel) {
+                $bookingPayload['ancillary_selection'] = $ancSel;
+                $bookingPayload['ancillary_total'] = number_format($ancTotal, 2, '.', '');
+                $bookingPayload['ancillary_currency'] = $currency;
+                $price = number_format((float) str_replace(',', '', (string) $price) + $ancTotal, 2, '.', '');
+            }
+        }
 
         // ====================
         // Capture User Details
@@ -1089,6 +1247,12 @@ private function toYmdFormat($date)
         return $this->show_error('invoice', [
             'error_details' => 'Please provide a valid invoice URL.',
         ]);
+    }
+
+    // PKFARE ticket still being issued → ask the supplier now (live, at most once a minute)
+    if ($booking->ticketPending() && $booking->updated_at->lt(now()->subMinute())) {
+        $this->syncSupplierTicket($booking);
+        $booking->refresh();
     }
 
     // Pay Now only while the booking can still be paid through its own gateway
@@ -1376,7 +1540,7 @@ public function ticket($booking_ref)
         $api_cred = $this->flightSupplierFor($booking);
         $canTicket = $api_cred && $this->supplierCanIssueTicket($api_cred);
         $needsPnr = empty($booking->booking_air_pnr);
-        $needsTicket = !$reserve && $canTicket && empty($booking->booking_ticket_numbers);
+        $needsTicket = !$reserve && $canTicket && empty($booking->booking_ticket_numbers) && !$booking->ticketPending();
 
         // Nothing left to do with the supplier (refresh / second request) → never book or ticket twice
         if (!$needsPnr && !$needsTicket) {
@@ -1423,7 +1587,7 @@ public function ticket($booking_ref)
             if (!$reserve) {
                 $booking->update($paid);
                 // 2) Payment taken → issue the ticket(s) for the PNR
-                if ($canTicket && !empty($booking->booking_air_pnr) && empty($booking->booking_ticket_numbers)) {
+                if ($canTicket && !empty($booking->booking_air_pnr) && empty($booking->booking_ticket_numbers) && !$booking->ticketPending()) {
                     $this->issueTickets($booking, $api_cred);
                 } elseif (!$canTicket && !empty($booking->booking_air_pnr)) {
                     $booking->update(['booking_status_flag' => 'confirmed']); // supplier without a ticketing call
@@ -1579,6 +1743,61 @@ public function ticket($booking_ref)
     }
 
     /**
+     * Ticket sent to the supplier but numbers not in yet (PKFARE tickets in the background):
+     * read the order and save the ticket numbers + airline PNR, or the failure. Used by the
+     * invoice page and the flights:sync-tickets command. Returns true when tickets were saved.
+     */
+    public function syncSupplierTicket(FlightBooking $booking): bool
+    {
+        if (!$booking->ticketPending() || !$booking->booking_order_id) return false;
+        $api_cred = $this->flightSupplierFor($booking);
+        if (!$api_cred) return false;
+        $uri = 'api/' . $api_cred->apiSlug() . '/order_detail';
+        if (!collect(\Illuminate\Support\Facades\Route::getRoutes()->getRoutes())->contains(fn ($r) => $r->uri() === $uri)) return false;
+        try {
+            $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(60)
+                ->post(url('/') . '/' . $uri, $this->supplierCredentials($api_cred) + ['order_id' => $booking->booking_order_id])
+                ->json() ?? [];
+        } catch (\Throwable $e) {
+            return false;
+        }
+        $order = $rep['data'] ?? [];
+        if (!($rep['success'] ?? false)) { $booking->touch(); return false; }
+
+        $names = collect($order['travelers'] ?? [])->mapWithKeys(fn ($t) => [(string) ($t['id'] ?? '') => trim(($t['name']['firstName'] ?? '') . ' ' . ($t['name']['lastName'] ?? ''))]);
+        $tickets = collect($order['tickets'] ?? [])->filter(fn ($t) => !empty($t['documentNumber']))->map(fn ($t) => [
+            'traveler_id' => (string) ($t['travelerId'] ?? ''),
+            'name'        => $names[(string) ($t['travelerId'] ?? '')] ?? null,
+            'ticket'      => $t['documentNumber'],
+            'type'        => $t['documentType'] ?? 'ETICKET',
+            'status'      => $t['documentStatus'] ?? null,
+        ])->values()->all();
+
+        $prev = $booking->booking_ticket_response;
+        while (is_string($prev)) { $prev = json_decode($prev, true); }
+        if ($tickets) {
+            $booking->update([
+                'booking_ticket_response' => ['issue' => $prev, 'order' => $rep],
+                'booking_ticket_numbers'  => $tickets,
+                'booking_ticketed_at'     => now(),
+                'booking_status_flag'     => 'confirmed',
+                'booking_response_error'  => '',
+            ]);
+            return true;
+        }
+        if (!empty($order['failed'])) {
+            // ticketing ended without a ticket (e.g. cancelled and reimbursed by the supplier)
+            $booking->update([
+                'booking_ticket_response' => ['issue' => $prev, 'order' => $rep],
+                'booking_response_error'  => 'Ticket issuance failed with the supplier (order status: ' . ($order['status'] ?? '?') . '). Please contact support.',
+            ]);
+            return false;
+        }
+        $booking->touch(); // still being issued — checked again later
+        return false;
+    }
+
+    /**
      * Issue ticket(s) for the booking's order and save the response + ticket number per traveller.
      * Marks the booking confirmed once tickets are issued.
      */
@@ -1590,11 +1809,31 @@ public function ticket($booking_ref)
             return;
         }
 
+        // contact for the supplier's payment / reimbursement notices (PKFARE); AQC ignores it
+        $user = $booking->booking_user_data;
+        while (is_string($user)) { $user = json_decode($user, true); }
+        $user = is_array($user) ? $user : [];
         $rep = Http::withHeaders(['Accept' => 'application/json'])->timeout(150)
-            ->post(url('/') . '/api/' . $api_cred->apiSlug() . '/issue_ticket', $this->supplierCredentials($api_cred) + ['order_id' => $orderId])
+            ->post(url('/') . '/api/' . $api_cred->apiSlug() . '/issue_ticket', $this->supplierCredentials($api_cred) + array_filter([
+                'order_id' => $orderId,
+                'pnr'      => $booking->booking_air_pnr,
+                'email'    => $user['user_email'] ?? null,
+                'name'     => trim(($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')) ?: null,
+                'phone'    => $user['user_phone'] ?? null,
+            ]))
             ->json() ?? [];
 
         $order   = $rep['data']['data'] ?? $rep['data'] ?? [];
+
+        // PKFARE tickets in the background: paid, numbers not out yet → "being issued", checked again later
+        if (($rep['success'] ?? false) && !empty($order['pending'])) {
+            $booking->update([
+                'booking_order_id'        => $orderId,
+                'booking_ticket_response' => $rep,
+                'booking_response_error'  => '',
+            ]);
+            return;
+        }
         $names   = collect($order['travelers'] ?? [])->mapWithKeys(fn ($t) => [
             (string) ($t['id'] ?? '') => trim(($t['name']['firstName'] ?? '') . ' ' . ($t['name']['lastName'] ?? '')),
         ]);

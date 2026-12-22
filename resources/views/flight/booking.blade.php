@@ -306,6 +306,13 @@
                     @endfor
                 @endforeach
 
+                @if(($first->supplier ?? '') === 'pkfare' && !empty($booking_data['priced']))
+                    <!-- PKFARE seats + paid baggage: loaded live from the airline after the page opens -->
+                    <div class="fb-anc" id="fbAnc" data-anc-url="{{ route('flights.ancillary') }}" data-bd="{{ encrypt(json_encode($booking_data)) }}">
+                        <div class="fb-anc-loading"><i class="fas fa-spinner fa-spin"></i> Checking seats and extra baggage with the airline…</div>
+                    </div>
+                @endif
+
                 <div class="hb-actions">
                     @if($isAgent)
                         <button type="button" class="fb-back" onclick="history.back()"><i class="fas fa-arrow-left"></i> {{ t('flightbooking.back') }}</button>
@@ -364,10 +371,10 @@
 
                 <div class="hb-pay-summary">
                     <div><small>{{ t('hotelbooking.selected_method') }}</small><b id="fbSelectedMethod" data-selected-method>{{ $isAgent ? 'Agent Wallet' : ucfirst(str_replace('_', ' ', optional($payment->first())->name ?? '—')) }}</b></div>
-                    <div class="is-amount"><small>{{ t('hotelbooking.amount_to_pay') }}</small><b>{{ $fareText }}</b></div>
+                    <div class="is-amount"><small>{{ t('hotelbooking.amount_to_pay') }}</small><b data-anc-amount>{{ $fareText }}</b></div>
                 </div>
                 <p class="hb-secure-note"><i class="fas fa-shield-halved"></i> {{ t('hotelbooking.pay_secure_note') }}</p>
-                @php $aqc = \App\Models\FlightBooking::supportsReserve($first->supplier ?? ''); @endphp
+                @php $aqc = $isAgent && \App\Models\FlightBooking::supportsReserve($first->supplier ?? ''); @endphp
                 @if($aqc)
                 <p class="hb-secure-note fb-reserve-note"><i class="far fa-calendar-check"></i> <b>Reservation Only</b> creates your booking (PNR) with the airline now — you can pay later from your invoice.</p>
                 @endif
@@ -440,9 +447,10 @@
                 @if($__agentFee > 0)
                     <div class="hb-row td-agent-fee"><span><i class="fas fa-hand-holding-dollar"></i> {{ t('flightlist.your_fee') }}</span><b>+ {{ $__activeCurrencyCode }} {{ number_format($__agentFee, 2) }}</b></div>
                 @endif
-                <div class="hb-total">
+                <div class="hb-row fb-anc-sum" data-anc-sum hidden><span><i class="fas fa-couch"></i> Seats &amp; extras</span><b data-anc-sum-val></b></div>
+                <div class="hb-total" data-anc-base="{{ round($__displayedFare, 2) }}" data-anc-fee="{{ round($__agentFee, 2) }}" data-anc-cur="{{ $__activeCurrencyCode }}">
                     <span>{{ t('flightbooking.total') }}</span>
-                    <b>{{ $totalText }}</b>
+                    <b data-anc-total>{{ $totalText }}</b>
                 </div>
                 @if($__agentFee > 0)
                     <p class="td-agent-fee-note">{{ t('flightbooking.agent_fee_note') }}</p>
@@ -541,4 +549,131 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
+<script>
+// PKFARE seats + extra baggage (#fbAnc): load live, pick a seat per traveller and flight, keep totals in step
+(function () {
+    var box = document.getElementById('fbAnc');
+    if (!box) return;
+    var totalEl = document.querySelector('[data-anc-base]');
+    var money = function (v) { return (totalEl ? totalEl.dataset.ancCur : '') + ' ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var activePax = 1;
+
+    var fd = new FormData();
+    fd.append('booking_data', box.dataset.bd);
+    fd.append('_token', (document.querySelector('input[name="_token"]') || {}).value || '');
+    fetch(box.dataset.ancUrl, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { return r.status === 200 ? r.text() : ''; })
+        .then(function (html) {
+            if (!html.trim()) { unavailable(); return; }
+            box.innerHTML = html;
+            box.classList.add('is-ready');
+            names();
+        })
+        .catch(unavailable);
+
+    // nothing from the airline (API off for the account, no seat map on this route…) → say so, booking goes on as normal
+    function unavailable() {
+        box.innerHTML = '<p class="fb-anc-off"><i class="fas fa-couch"></i> <span><b>Seat selection &amp; extra baggage</b> are not available for this flight right now. Seats are assigned by the airline at check-in.</span></p>';
+        box.classList.add('is-off');
+    }
+
+    // traveller names typed above appear on the seat / bag choices
+    function nameOf(field, lfield, fallback) {
+        var f = document.querySelector('[name="' + field + '"]'), l = document.querySelector('[name="' + lfield + '"]');
+        var n = ((f && f.value) || '').trim() + ' ' + ((l && l.value) || '').trim();
+        return n.trim() || fallback;
+    }
+    function names() {
+        box.querySelectorAll('[data-anc-pax]').forEach(function (b) {
+            var el = b.querySelector('.fb-anc-pax-name'); el.textContent = nameOf(b.dataset.nameField, b.dataset.lnameField, el.dataset.default);
+        });
+        box.querySelectorAll('[data-anc-bag-name]').forEach(function (el) { el.textContent = nameOf(el.dataset.ancBagName, el.dataset.lnameField, el.dataset.default); });
+        picked();
+    }
+    document.addEventListener('input', function (e) { if (e.target.name && /first_name_|last_name_/.test(e.target.name)) names(); });
+
+    function seatOf(pax, seg) { return box.querySelector('[data-anc-seat-input="' + pax + '-' + seg + '"]'); }
+    function paint() {
+        box.querySelectorAll('.fb-seat[data-token]').forEach(function (s) {
+            var owner = null;
+            box.querySelectorAll('[data-anc-seat-input$="-' + s.dataset.seg + '"]').forEach(function (inp) { if (inp.value === s.dataset.token) owner = inp.dataset.ancSeatInput.split('-')[0]; });
+            s.classList.toggle('is-mine', !!owner);
+            s.classList.toggle('is-other', !!owner && owner !== String(activePax));
+            s.dataset.owner = owner || '';
+            s.textContent = owner ? owner : s.dataset.seat;
+        });
+    }
+    function picked() {
+        var list = box.querySelector('[data-anc-picked]');
+        var sum = 0, rows = [];
+        box.querySelectorAll('[data-anc-seat-input]').forEach(function (inp) {
+            if (!inp.value) return;
+            var s = box.querySelector('.fb-seat[data-token="' + CSS.escape(inp.value) + '"]');
+            if (!s) return;
+            var pax = inp.dataset.ancSeatInput.split('-')[0];
+            var pb = box.querySelector('[data-anc-pax="' + pax + '"] .fb-anc-pax-name');
+            sum += parseFloat(s.dataset.price) || 0;
+            var seg = box.querySelector('[data-anc-map="' + s.dataset.seg + '"] .fb-anc-seg-name');
+            rows.push('<li><span><b>' + (pb ? pb.textContent : 'Traveller ' + pax) + '</b> · Seat ' + s.dataset.seat + (seg ? ' · ' + seg.textContent.trim() : '') + '</span><span class="fb-anc-picked-price">' + ((parseFloat(s.dataset.price) || 0) > 0 ? money(s.dataset.price) : 'Free') + '</span></li>');
+        });
+        var seatSum = sum;
+        box.querySelectorAll('[data-anc-bag]').forEach(function (sel) { sum += parseFloat(sel.selectedOptions[0] ? sel.selectedOptions[0].dataset.price : 0) || 0; });
+        if (list) list.innerHTML = rows.join('');
+        // seat popup: total in its footer, short status + button text on the page
+        var mSum = box.querySelector('[data-seat-modal-sum]');
+        if (mSum) mSum.textContent = rows.length ? (seatSum > 0 ? money(seatSum) : 'Free') : '—';
+        var oText = box.querySelector('[data-seat-open-text]');
+        if (oText) oText.textContent = rows.length ? rows.length + ' seat' + (rows.length > 1 ? 's' : '') + ' selected' : 'No seats selected yet — pick a seat for each traveller on the seat map.';
+        var oBtn = box.querySelector('[data-seat-open] span');
+        if (oBtn) oBtn.textContent = rows.length ? 'Change seats' : 'Select seats';
+        if (!totalEl) return;
+        var base = parseFloat(totalEl.dataset.ancBase) || 0, fee = parseFloat(totalEl.dataset.ancFee) || 0;
+        var row = document.querySelector('[data-anc-sum]');
+        row.hidden = sum <= 0;
+        document.querySelector('[data-anc-sum-val]').textContent = '+ ' + money(sum);
+        document.querySelector('[data-anc-total]').textContent = money(base + fee + sum);
+        var amt = document.querySelector('[data-anc-amount]'); if (amt) amt.textContent = money(base + sum);
+    }
+
+    // seat map popup: open / close (button, backdrop, Done, Esc); the page behind doesn't scroll
+    var opener = null;
+    function seatModal(open) {
+        var m = box.querySelector('[data-seat-modal]');
+        if (!m) return;
+        m.hidden = !open;
+        document.body.classList.toggle('fb-seat-lock', open);
+        if (open) { paint(); var x = m.querySelector('.fb-seat-x'); if (x) x.focus(); }
+        else if (opener) opener.focus();
+    }
+    document.addEventListener('keydown', function (e) {
+        var m = box.querySelector('[data-seat-modal]');
+        if (e.key === 'Escape' && m && !m.hidden) seatModal(false);
+    });
+
+    box.addEventListener('click', function (e) {
+        var o = e.target.closest('[data-seat-open]');
+        if (o) { opener = o; seatModal(true); return; }
+        if (e.target.closest('[data-seat-close]')) { seatModal(false); return; }
+        var p = e.target.closest('[data-anc-pax]');
+        if (p) {
+            activePax = +p.dataset.ancPax;
+            box.querySelectorAll('[data-anc-pax]').forEach(function (b) { b.classList.toggle('is-active', b === p); });
+            paint(); return;
+        }
+        var g = e.target.closest('[data-anc-seg]');
+        if (g) {
+            box.querySelectorAll('[data-anc-seg]').forEach(function (b) { b.classList.toggle('is-active', b === g); });
+            box.querySelectorAll('[data-anc-map]').forEach(function (m) { m.hidden = m.dataset.ancMap !== g.dataset.ancSeg; });
+            return;
+        }
+        var s = e.target.closest('.fb-seat[data-token]');
+        if (!s) return;
+        var inp = seatOf(activePax, s.dataset.seg);
+        if (s.dataset.owner && s.dataset.owner !== String(activePax)) return; // taken by another traveller in this booking
+        inp.value = inp.value === s.dataset.token ? '' : s.dataset.token; // click again = remove
+        paint(); picked();
+    });
+    box.addEventListener('change', function (e) { if (e.target.matches('[data-anc-bag]')) picked(); });
+})();
+</script>
 @endsection

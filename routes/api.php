@@ -177,6 +177,9 @@ Route::controller(\App\Http\Controllers\API\Flights\PkfareController::class)->pr
     Route::post('flight_price', 'flight_price');
     Route::post('booking', 'booking');
     Route::post('cancel_order', 'cancel_order');
+    Route::post('ancillary_pricing', 'ancillary_pricing');
+    Route::post('issue_ticket', 'issue_ticket');
+    Route::post('order_detail', 'order_detail');
 });
 
 Route::controller(AmadeusQuickConnectController::class)->prefix('amadeus_quick_connect')->group(function(){
@@ -184,6 +187,7 @@ Route::controller(AmadeusQuickConnectController::class)->prefix('amadeus_quick_c
     Route::post('flight_search', 'flight_search');
     Route::post('flight_price', 'flight_price');
     Route::post('flight_upsell', 'flight_upsell');
+    Route::post('flight_availability', 'flight_availability');
     Route::post('booking', 'booking');
     Route::post('issue_ticket', 'issue_ticket');
     Route::post('get_order', 'get_order');

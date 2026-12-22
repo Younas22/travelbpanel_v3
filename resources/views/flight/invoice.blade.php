@@ -47,7 +47,16 @@
     $money = fn($v) => $currency . ' ' . number_format((float) $v, 2);
     // Agent's own fee (stored per booking in the booking currency): fare + fee = total
     $agentFee = (float) ($booking->agent_fee ?? 0) > 0 ? $booking->amountsIn($currency)['fee'] : 0;
-    $grandTotal = $fare + $agentFee;
+    // PKFARE seats / extra baggage chosen at booking (paid with the fare, see FlightsController::chosenAncillaries)
+    $__bd = $booking->booking_data;
+    while (is_string($__bd)) { $__bd = json_decode($__bd, true); }
+    $ancItems = collect($__bd['ancillary_selection'] ?? []);
+    $ancFrom = $__bd['ancillary_currency'] ?? $fareCurrency;
+    // each item in the shown currency: its own price when it is already in that currency (no round trip)
+    $ancShow = fn ($a) => strtoupper((string) ($a['currency'] ?? '')) === $currency ? (float) ($a['price'] ?? 0)
+        : ($__activeCurrency ? (float) convertCurrency((float) ($a['price_in_booking'] ?? 0), $ancFrom, $currency) : (float) ($a['price_in_booking'] ?? 0));
+    $ancTotal = round($ancItems->sum(fn ($a) => $ancShow($a)), 2);
+    $grandTotal = $fare + $agentFee + $ancTotal;
 
     $logoUrl = fn($code) => 'https://assets.duffel.com/img/airlines/for-light-background/full-color-logo/' . $code . '.svg';
     $bagText = fn($raw) => ($raw === null || $raw === '') ? '—' : (is_numeric($raw) ? (int) $raw . ' PC' : (string) $raw);
@@ -70,6 +79,7 @@
     [$headState, $headIcon, $headMsg] = match (true) {
         $isCancelled => ['is-cancelled', 'fa-circle-xmark', t('hotelinvoice.msgCancelled')],
         $isReserved => ['is-pending', 'fa-calendar-check', 'Your seats are reserved (PNR ' . $pnr . '). Pay to issue your e-ticket.'],
+        $booking->ticketPending() => ['is-pending', 'fa-hourglass-half', 'Payment received. Your e-ticket is being issued by the airline — this usually takes a few minutes. Refresh this page to see your ticket number.'],
         $isConfirmed => ['is-confirmed', 'fa-check', t('flightinvoice.msgConfirmed')],
         $isPaid => ['is-pending', 'fa-check', t('flightinvoice.msgPaidPending')],
         $gateway === 'after_pay' => ['is-pending', 'fa-check', t('flightinvoice.msgPayLater')],
@@ -313,6 +323,12 @@
                     <div class="inv-rows is-price">
                         <div class="inv-row"><span>{{ $agentFee > 0 ? t('flightinvoice.ticketAmount') : t('flightinvoice.flightCharges') }}</span><b>{{ $money($fare) }}</b></div>
                         <div class="inv-row is-sub"><span>{{ t('flightinvoice.taxesFees') }} <em>({{ t('hoteldetails.included_in_price') }})</em></span><b>{{ $money(0) }}</b></div>
+                        @if($ancTotal > 0)
+                            <div class="inv-row"><span>Seats &amp; extra baggage</span><b>+ {{ $money($ancTotal) }}</b></div>
+                            @foreach($ancItems as $anc)
+                                <div class="inv-row is-sub"><span>{{ $anc['label'] ?? '' }} · Traveller {{ $anc['passenger'] ?? '' }}</span><b>{{ $money($ancShow($anc)) }}</b></div>
+                            @endforeach
+                        @endif
                         @if($agentFee > 0)
                             <div class="inv-row"><span>{{ t('flightinvoice.serviceFee') }}</span><b>+ {{ $money($agentFee) }}</b></div>
                         @endif
