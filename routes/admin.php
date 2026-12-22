@@ -73,6 +73,22 @@ Route::middleware(['auth', 'admin'])->group(function () {
         Route::delete('/bulk-delete', [BookingController::class, 'bulkDestroy'])->name('bulk-delete');
     });
 
+    // System info (read-only)
+    Route::get('/system-info', [\App\Http\Controllers\Admin\SystemInfoController::class, 'index'])->name('admin.system-info');
+    Route::get('/system-info/phpinfo', [\App\Http\Controllers\Admin\SystemInfoController::class, 'phpinfo'])->name('admin.system-info.phpinfo');
+
+    // Reports
+    Route::prefix('reports')->name('admin.reports.')->controller(\App\Http\Controllers\Admin\ReportController::class)->group(function () {
+        Route::get('/', 'overview')->name('overview');
+        Route::get('/agents', 'agents')->name('agents');
+        Route::get('/search-logs', 'searchLogs')->name('search-logs');
+        Route::get('/booking-logs', 'bookingLogs')->name('booking-logs');
+        Route::get('/activity-logs', 'activityLogs')->name('activity-logs');
+        Route::get('/bookings', 'bookings')->name('bookings');
+        Route::get('/users', 'users')->name('users');
+        Route::get('/transactions', 'transactions')->name('transactions');
+    });
+
     // Support Tickets (from both customers and agents)
     Route::prefix('support')->name('admin.support.')->group(function () {
         Route::get('/', [\App\Http\Controllers\Admin\SupportController::class, 'index'])->name('index');

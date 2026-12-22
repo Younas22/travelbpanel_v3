@@ -99,6 +99,16 @@ class FlightsController extends Controller
             return response($html)->header('X-Flight-Count', (string) $rows->count())->header('Cache-Control', 'no-store');
         }
 
+        // admin report: search form values only (never the results), once per search page
+        $sp = $this->searchParamsFromArgs($args);
+        \App\Services\ActivityLogger::search('flight', [
+            'origin' => strtoupper((string) $sp['origin']), 'destination' => strtoupper((string) $sp['destination']),
+            'date_from' => $sp['departure_date'], 'date_to' => $sp['return_date'] ?: null,
+            'trip_type' => $sp['trip'], 'cabin' => $sp['class'],
+            'adults' => $sp['adults'], 'children' => $sp['children'], 'infants' => $sp['infants'],
+            'params' => array_filter(['fare_types' => $req->input('fare_types')]),
+        ]);
+
         // the results page opens at once (search form filled from the session, placeholder cards)
         // and runs one live search per supplier, adding each supplier's flights as they come
         if ($creds->isEmpty()) {

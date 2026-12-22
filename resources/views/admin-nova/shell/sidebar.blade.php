@@ -75,6 +75,28 @@
             </div>
         </div>
 
+        {{-- Reports --}}
+        <div class="sb-group {{ request()->routeIs('admin.reports*') ? 'sb-group-open' : '' }}">
+            <button class="sb-row {{ request()->routeIs('admin.reports*') ? 'sb-on' : '' }}"
+                    onclick="toggleSbGroup(this)" type="button">
+                <i class="bi bi-bar-chart-line sb-ico"></i>
+                <span>Reports</span>
+                <div class="sb-right">
+                    <i class="bi bi-chevron-right sb-chev"></i>
+                </div>
+            </button>
+            <div class="sb-kids">
+                <a href="{{ route('admin.reports.overview') }}" class="sb-kid {{ request()->routeIs('admin.reports.overview') ? 'sb-kid-on' : '' }}"><i class="bi bi-grid-1x2"></i> Overview</a>
+                <a href="{{ route('admin.reports.agents') }}" class="sb-kid {{ request()->routeIs('admin.reports.agents') ? 'sb-kid-on' : '' }}"><i class="bi bi-briefcase"></i> Agent report</a>
+                <a href="{{ route('admin.reports.search-logs') }}" class="sb-kid {{ request()->routeIs('admin.reports.search-logs') ? 'sb-kid-on' : '' }}"><i class="bi bi-search"></i> Search logs</a>
+                <a href="{{ route('admin.reports.booking-logs') }}" class="sb-kid {{ request()->routeIs('admin.reports.booking-logs') ? 'sb-kid-on' : '' }}"><i class="bi bi-journal-arrow-up"></i> Booking logs</a>
+                <a href="{{ route('admin.reports.activity-logs') }}" class="sb-kid {{ request()->routeIs('admin.reports.activity-logs') ? 'sb-kid-on' : '' }}"><i class="bi bi-activity"></i> Activity logs</a>
+                <a href="{{ route('admin.reports.bookings') }}" class="sb-kid {{ request()->routeIs('admin.reports.bookings') ? 'sb-kid-on' : '' }}"><i class="bi bi-journal-text"></i> Booking report</a>
+                <a href="{{ route('admin.reports.users') }}" class="sb-kid {{ request()->routeIs('admin.reports.users') ? 'sb-kid-on' : '' }}"><i class="bi bi-people"></i> User report</a>
+                <a href="{{ route('admin.reports.transactions') }}" class="sb-kid {{ request()->routeIs('admin.reports.transactions') ? 'sb-kid-on' : '' }}"><i class="bi bi-cash-coin"></i> Transaction report</a>
+            </div>
+        </div>
+
         {{-- Suppliers --}}
         <a href="{{ route('admin.travel-partners.index') }}"
            class="sb-row {{ request()->routeIs('admin.travel-partners*') ? 'sb-on' : '' }}">
@@ -288,8 +310,8 @@
         </div>
 
         {{-- Settings --}}
-        <div class="sb-group {{ (request()->routeIs('admin.settings*') && !request()->routeIs('admin.settings.languages*')) ? 'sb-group-open' : '' }}">
-            <button class="sb-row {{ (request()->routeIs('admin.settings*') && !request()->routeIs('admin.settings.languages*')) ? 'sb-on' : '' }}"
+        <div class="sb-group {{ ((request()->routeIs('admin.settings*') && !request()->routeIs('admin.settings.languages*')) || request()->routeIs('admin.system-info*')) ? 'sb-group-open' : '' }}">
+            <button class="sb-row {{ ((request()->routeIs('admin.settings*') && !request()->routeIs('admin.settings.languages*')) || request()->routeIs('admin.system-info*')) ? 'sb-on' : '' }}"
                     onclick="toggleSbGroup(this)" type="button">
                 <i class="bi bi-gear sb-ico"></i>
                 <span>Settings</span>
@@ -300,6 +322,7 @@
                 <a href="{{ route('admin.settings.email') }}" class="sb-kid {{ request()->routeIs('admin.settings.email*') ? 'sb-kid-on' : '' }}"><i class="bi bi-envelope-at"></i> Email</a>
                 <a href="{{ route('admin.settings.payment') }}" class="sb-kid {{ request()->routeIs('admin.settings.payment*') ? 'sb-kid-on' : '' }}"><i class="bi bi-wallet2"></i> Payment</a>
                 <a href="{{ route('admin.settings.theme') }}" class="sb-kid {{ request()->routeIs('admin.settings.theme*') ? 'sb-kid-on' : '' }}"><i class="bi bi-palette"></i> Theme</a>
+                <a href="{{ route('admin.system-info') }}" class="sb-kid {{ request()->routeIs('admin.system-info*') ? 'sb-kid-on' : '' }}"><i class="bi bi-cpu"></i> System info</a>
             </div>
         </div>
 

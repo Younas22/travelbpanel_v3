@@ -68,6 +68,13 @@ class HotelController extends Controller
         $key = 'hotel_results_' . sha1(session()->getId() . '|' . $request->fullUrlWithoutQuery(['_load']));
 
         if ($request->boolean('_load')) {
+            // admin report: search form values only (never the results)
+            \App\Services\ActivityLogger::search('hotel', [
+                'destination' => ucwords(str_replace('-', ' ', urldecode((string) $destination))),
+                'date_from' => $checkin, 'date_to' => $checkout,
+                'adults' => $adult, 'children' => $child,
+                'params' => ['rooms' => $room, 'nationality' => $nationality],
+            ]);
             try {
                 $response = $this->runSearch($request, $destination, $checkin, $checkout, $adult, $child, $room, $nationality);
                 $html = $response instanceof \Illuminate\Contracts\View\View ? $response->render() : (string) $response;

@@ -79,6 +79,13 @@ class UmrahController extends Controller
     // Umrah Search API
     public function umrahSearch($origin, $destination, $departure_date, $return_date, $adult, $child, $infant, $makkah_nights, $madina_nights)
     {
+        // admin report: search form values only
+        \App\Services\ActivityLogger::search('umrah', [
+            'origin' => strtoupper((string) $origin), 'destination' => strtoupper((string) $destination),
+            'date_from' => $departure_date, 'date_to' => $return_date,
+            'adults' => $adult, 'children' => $child, 'infants' => $infant,
+            'params' => ['makkah_nights' => $makkah_nights, 'madina_nights' => $madina_nights],
+        ]);
         // Get airport IDs from flights_airports table using codes
         $originAirport = DB::table('flights_airports')->where('code', strtoupper($origin))->first();
         $destinationAirport = DB::table('flights_airports')->where('code', strtoupper($destination))->first();
