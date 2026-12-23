@@ -1,3 +1,10 @@
+# Keep the public demo out of search engines, even before Laravel runs.
+# Only the demo host is matched, so client installations are not affected.
+<IfModule mod_headers.c>
+    SetEnvIfNoCase Host "^demo\.travelbookingpanel\.com$" TBP_NOINDEX
+    Header always set X-Robots-Tag "noindex, nofollow" env=TBP_NOINDEX
+</IfModule>
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes

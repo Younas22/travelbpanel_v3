@@ -20,7 +20,8 @@ class NoindexHost
 
         $hosts = array_filter(array_map(
             fn ($h) => strtolower(trim($h)),
-            explode(',', (string) config('app.noindex_hosts'))
+            // The default also covers a server whose config cache predates this setting
+            explode(',', (string) config('app.noindex_hosts', 'demo.travelbookingpanel.com'))
         ));
         if (!in_array(strtolower($request->getHost()), $hosts, true)) {
             return $response;
