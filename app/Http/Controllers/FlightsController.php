@@ -1757,9 +1757,10 @@ public function ticket($booking_ref)
      * read the order and save the ticket numbers + airline PNR, or the failure. Used by the
      * invoice page and the flights:sync-tickets command. Returns true when tickets were saved.
      */
-    public function syncSupplierTicket(FlightBooking $booking): bool
+    public function syncSupplierTicket(FlightBooking $booking, bool $force = false): bool
     {
-        if (!$booking->ticketPending() || !$booking->booking_order_id) return false;
+        // $force: re-read an already ticketed order too (supplier webhook: reissue / ticket number change)
+        if (!$booking->booking_order_id || (!$force && !$booking->ticketPending())) return false;
         $api_cred = $this->flightSupplierFor($booking);
         if (!$api_cred) return false;
         $uri = 'api/' . $api_cred->apiSlug() . '/order_detail';

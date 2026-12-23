@@ -200,3 +200,6 @@ Route::controller(AmadeusQuickConnectController::class)->prefix('amadeus_quick_c
 
 // Monthly WebBeds city/hotel import — hit by the server cron (secret token in the URL).
 Route::get('cron/webbeds/city-import/{token}', [\App\Http\Controllers\Admin\WebbedsCityImportController::class, 'cron'])->name('cron.webbeds.city-import');
+
+// PKFARE TicketIssuanceNotify_V4 (ticket issued / changed / rejected). URL to give PKFARE: {APP_URL}/api/webhooks/pkfare/ticket
+Route::post('webhooks/pkfare/ticket', \App\Http\Controllers\Webhooks\PkfareTicketWebhookController::class)->name('webhooks.pkfare.ticket');
